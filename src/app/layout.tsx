@@ -8,6 +8,7 @@ import ServiceWorkerRegistrar from '@/components/ServiceWorkerRegistrar';
 import OfflineOverlay from '@/components/OfflineOverlay';
 import ExitConfirmationModal from '@/components/ExitConfirmationModal';
 import HelpSectionModal from '@/components/HelpSectionModal';
+import PageMotion from '@/components/PageMotion';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 
@@ -112,6 +113,7 @@ export default function RootLayout({
       <body className={inter.className} style={{ display: 'flex', flexDirection: 'column', minHeight: '100dvh' }}>
         <AuthProvider>
           <ServiceWorkerRegistrar />
+          <PageMotion />
           <Toaster
             position="top-center"
             containerStyle={{ top: 'calc(env(safe-area-inset-top) + 12px)' }}

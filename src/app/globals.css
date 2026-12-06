@@ -56,6 +56,7 @@
 }
 
 html {
+  scroll-padding-top: 140px;
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -150,6 +151,21 @@ body {
   &::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.15); border-radius: 6px; }
 }
 
+/* Minimal scrollbar for dark panels (e.g. the admin sidebar): a thin pill
+   that's barely visible until the panel is hovered, no track or arrows. */
+@utility scrollbar-dark {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.2s;
+  &:hover { scrollbar-color: rgba(255, 255, 255, 0.18) transparent; }
+  &::-webkit-scrollbar { width: 6px; height: 6px; }
+  &::-webkit-scrollbar-track { background: transparent; }
+  &::-webkit-scrollbar-button { display: none; height: 0; }
+  &::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
+  &:hover::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); }
+  &::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.32); }
+}
+
 /* Pressable: the small "give" a native button has under your finger. */
 @utility pressable {
   transition-property: transform, background-color, color, border-color, opacity, box-shadow;
@@ -175,6 +191,22 @@ body {
   main {
     padding-bottom: calc(var(--tabbar-h) + max(10px, env(safe-area-inset-bottom)) + 28px) !important;
   }
+}
+
+/* Respect users who turn motion off at the OS level. */
+/* Shared ergonomics across storefront, forms, checkout and dashboards. */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea {
+    font-size: 16px; /* Prevent Safari's focus zoom without disabling pinch zoom. */
+  }
+  button, a.pressable, [role='button'] { min-height: 44px; }
+  button[aria-label], a.pressable { min-width: 44px; }
+  input, select, textarea { scroll-margin-block: 140px; }
+  footer { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 24px); }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .product-card:hover { transform: translateY(-3px); }
 }
 
 /* Respect users who turn motion off at the OS level. */

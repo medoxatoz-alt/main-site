@@ -23,18 +23,23 @@ const DURATION = 380; // ms — matches --ease-sheet feel on iOS/Android
 
 // Shared across every open sheet so nested sheets don't unlock the page early.
 let lockCount = 0;
-function lockScroll() {
+let savedOverflow = '';
+let savedPadding = '';
+const sheetStack: HTMLDivElement[] = [];
+export function lockScroll() {
   if (lockCount++ === 0) {
+    savedOverflow = document.body.style.overflow;
+    savedPadding = document.body.style.paddingRight;
     const sbw = window.innerWidth - document.documentElement.clientWidth;
     document.body.style.overflow = 'hidden';
     if (sbw > 0) document.body.style.paddingRight = `${sbw}px`;
   }
 }
-function unlockScroll() {
+export function unlockScroll() {
   if (--lockCount <= 0) {
     lockCount = 0;
-    document.body.style.overflow = '';
-    document.body.style.paddingRight = '';
+    document.body.style.overflow = savedOverflow;
+    document.body.style.paddingRight = savedPadding;
   }
 }
 
@@ -59,14 +64,19 @@ export default function Sheet({
   const [drag, setDrag] = useState(0);
   const [dragging, setDragging] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   const start = useRef<{ x: number; y: number; t: number; axisLocked: boolean | null } | null>(null);
 
   // Mount → next frame slide in; close → slide out → unmount.
   useEffect(() => {
     if (open) {
       setMounted(true);
-      const id = requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
-      return () => cancelAnimationFrame(id);
+      setDrag(0);
+      setDragging(false);
+      let inner = 0;
+      const id = requestAnimationFrame(() => { inner = requestAnimationFrame(() => setShown(true)); });
+      return () => { cancelAnimationFrame(id); cancelAnimationFrame(inner); };
     }
     setShown(false);
     const t = setTimeout(() => {
@@ -83,11 +93,38 @@ export default function Sheet({
   }, [mounted]);
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    if (!mounted || !panelRef.current) return;
+    const panel = panelRef.current;
+    const previous = document.activeElement as HTMLElement | null;
+    sheetStack.push(panel);
+    panel.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (sheetStack.at(-1) !== panel) return;
+      // A checkout overlay may be above this sheet without being a Sheet itself.
+      if (!panel.contains(document.activeElement)) return;
+      if (e.key === 'Escape') { e.preventDefault(); closeRef.current(); }
+      if (e.key !== 'Tab') return;
+      const items = Array.from(panel.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]'
+      )).filter(el => el.getClientRects().length > 0 && !el.closest('[inert]'));
+      const first = items[0];
+      const last = items.at(-1);
+      if (!first) { e.preventDefault(); panel.focus(); return; }
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+        e.preventDefault(); last?.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || document.activeElement === panel)) {
+        e.preventDefault(); first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      sheetStack.splice(sheetStack.indexOf(panel), 1);
+      document.removeEventListener('keydown', onKey);
+      if (previous?.isConnected && (panel.contains(document.activeElement) || document.activeElement === document.body)) {
+        previous.focus({ preventScroll: true });
+      }
+    };
+  }, [mounted]);
 
   // ---- Swipe to dismiss -------------------------------------------------
   const vertical = side === 'bottom';
@@ -96,7 +133,7 @@ export default function Sheet({
   const onPointerDown = useCallback((e: React.PointerEvent) => {
     if (e.pointerType === 'mouse') return; // touch / pen only
     const target = e.target as HTMLElement;
-    if (target.closest('input, textarea, select, [data-no-drag]')) return;
+    if (target.closest('button, a, input, textarea, select, [data-no-drag]')) return;
     // Bottom sheets: drag from the handle/header so the content can still scroll.
     if (vertical && !target.closest('[data-sheet-handle]')) return;
     start.current = { x: e.clientX, y: e.clientY, t: performance.now(), axisLocked: null };
@@ -113,6 +150,7 @@ export default function Sheet({
       s.axisLocked = vertical ? Math.abs(dy) > Math.abs(dx) : Math.abs(dx) > Math.abs(dy) * 1.2;
       if (!s.axisLocked) { start.current = null; return; }
       setDragging(true);
+      e.currentTarget.setPointerCapture(e.pointerId);
     }
     const delta = (vertical ? dy : dx) * dismissSign;
     // Rubber-band when pulling the wrong way.
@@ -165,10 +203,11 @@ export default function Sheet({
       />
       <div
         ref={panelRef}
+        tabIndex={-1}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
-        onPointerCancel={endDrag}
+        onPointerCancel={() => { start.current = null; setDragging(false); setDrag(0); }}
         className={`absolute flex flex-col bg-white shadow-[0_0_40px_rgba(0,0,0,0.18)] overscroll-contain will-change-transform ${position} ${className}`}
         style={{
           transform,

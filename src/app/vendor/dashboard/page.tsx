@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useState } from 'react';
 import { displayContact } from '@/lib/format';
@@ -11,13 +11,14 @@ import AddProductModal from '@/components/AddProductModal';
 import EditProductModal from '@/components/EditProductModal';
 import ProductsTab from '@/sections/admin/ProductsTab';
 import OrdersTab from '@/sections/admin/OrdersTab';
+import SkuSearchTab from '@/sections/admin/SkuSearchTab';
 
-type Tab = 'products' | 'orders' | 'cancelled-orders';
+type Tab = 'products' | 'orders' | 'sku-search';
 
 const TAB_LABELS: Record<Tab, string> = {
   products: 'My Products',
   orders: 'My Orders',
-  'cancelled-orders': 'Cancelled Orders',
+  'sku-search': 'SKU Lookup',
 };
 
 export default function VendorDashboard() {
@@ -59,9 +60,16 @@ export default function VendorDashboard() {
       if (activeTab === 'products') {
         const res = await api.get(`/products/vendor/${user.uid}`);
         setProducts(res.data);
-      } else if (activeTab === 'orders' || activeTab === 'cancelled-orders') {
+      } else if (activeTab === 'orders') {
         const res = await api.get('/orders/vendor');
         setOrders(res.data);
+      } else if (activeTab === 'sku-search') {
+        const [prod, ord] = await Promise.all([
+          api.get(`/products/vendor/${user.uid}`),
+          api.get('/orders/vendor'),
+        ]);
+        setProducts(prod.data);
+        setOrders(ord.data);
       }
     } catch {
       toast.error('Failed to fetch data');
@@ -95,7 +103,7 @@ export default function VendorDashboard() {
   const sidebarLinks: { id: Tab; label: string; color?: string }[] = [
     { id: 'products', label: 'My Products' },
     { id: 'orders', label: 'My Orders' },
-    { id: 'cancelled-orders', label: 'Cancelled Orders', color: 'red' },
+    { id: 'sku-search', label: 'SKU Lookup' },
   ];
 
   const activeColor = (id: Tab, color?: string) => {
@@ -130,7 +138,7 @@ export default function VendorDashboard() {
           <h1 className="text-gold-primary font-semibold text-lg tracking-tight">MedoxAtoZ</h1>
           <p className="text-[11px] text-[#8892a0] mt-0.5 uppercase tracking-widest font-semibold">Vendor Portal</p>
         </div>
-        <nav className="flex flex-col py-2 flex-1">
+        <nav className="flex flex-col py-2 flex-1 overflow-y-auto scrollbar-dark">
           {sidebarLinks.map(({ id, label, color }) => (
             <div
               key={id}
@@ -172,21 +180,19 @@ export default function VendorDashboard() {
             />
           </>
         )}
+        {activeTab === 'sku-search' && (
+          <>
+            <SkuSearchTab products={products} orders={orders} isFetching={isFetching} onEdit={(p) => setProductToEdit(p)} />
+            <EditProductModal
+              isOpen={!!productToEdit}
+              product={productToEdit}
+              onClose={() => setProductToEdit(null)}
+              onSuccess={fetchData}
+            />
+          </>
+        )}
         {activeTab === 'orders' && (
           <OrdersTab orders={orders} isFetching={isFetching} fetchError={fetchError} viewerUid={user.uid} viewerRole="vendor" onRefresh={fetchData} emptyMessage="No orders yet." />
-        )}
-        {activeTab === 'cancelled-orders' && (
-          <OrdersTab
-            orders={orders}
-            isFetching={isFetching}
-            fetchError={fetchError}
-            viewerUid={user.uid}
-            viewerRole="vendor"
-            filter={o => o.status === 'Cancelled'}
-            onRefresh={fetchData}
-            emptyMessage="No cancelled orders."
-            headerBg="from-gray-50 to-white"
-          />
         )}
       </div>
     </div>

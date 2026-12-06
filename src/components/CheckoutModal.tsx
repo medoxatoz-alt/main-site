@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { Loader2, MapPin, Lock, X, Plus, Phone, Tag, Check, Sparkles, ChevronRight, Percent } from 'lucide-react';
 import { load } from '@cashfreepayments/cashfree-js';
 import PhoneVerification from '@/components/PhoneVerification';
+import { lockScroll, unlockScroll } from '@/components/ui/Sheet';
 import { useGeolocatedAddress } from '@/hooks/useGeolocatedAddress';
 
 // Resolves a cart line's price against the matching variant when the line
@@ -149,13 +150,11 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
       } else if (user) {
         setShipping(s => ({ ...s, email: user.email }));
       }
-      document.body.style.overflow = 'hidden';
       // Every fresh open re-fetches (see the effect below) -- show the
       // loading skeleton again rather than a stale render of whatever was
       // last on screen before this same modal instance was closed.
       setLoading(true);
     } else {
-      document.body.style.overflow = 'unset';
       // This component stays mounted (isOpen just toggles what it renders),
       // so without this, closing mid-request left `placingOrder` stuck
       // `true` forever -- reopening checkout later showed the Pay button
@@ -167,10 +166,13 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
       setCouponCodeInput('');
       setShowAvailableCoupons(false);
     }
-    return () => {
-      document.body.style.overflow = 'unset';
-    };
   }, [isOpen, user, authLoading, router]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    lockScroll();
+    return unlockScroll;
+  }, [isOpen]);
 
   // Fetch available public coupons when modal opens
   useEffect(() => {
@@ -405,7 +407,7 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
       <div className="fixed inset-0 z-[3000] bg-gray-100 md:bg-black/60 md:backdrop-blur-sm flex flex-col md:items-center md:justify-center p-0 md:p-6 animate-in fade-in duration-200">
         <div className="bg-gray-100 md:bg-page w-full h-full md:h-auto md:max-h-[90vh] md:w-full md:max-w-5xl md:rounded-2xl md:shadow-2xl flex flex-col relative overflow-hidden">
           {/* Header */}
-          <div className="md:bg-white border-b border-gray-100 px-4 py-4 flex justify-between items-center shrink-0 rounded-t-2xl">
+          <div className="md:bg-white border-b border-gray-100 px-4 py-2 pt-[max(8px,env(safe-area-inset-top))] flex justify-between items-center shrink-0 rounded-t-2xl">
             <h2 className="text-xl font-bold text-gray-900 hidden md:block">Secure Checkout</h2>
             <div className="md:hidden h-6 w-32 bg-gray-200 rounded animate-pulse" />
             <button onClick={onClose} className="text-gray-400 bg-transparent border-none cursor-pointer">
@@ -504,19 +506,17 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
       <div className="bg-gray-100 md:bg-page w-full h-full md:h-auto md:max-h-[90vh] md:w-full md:max-w-5xl md:rounded-2xl md:shadow-2xl flex flex-col relative overflow-hidden">
         
         {/* Header with Close Button */}
-        <div className="md:bg-white border-b border-gray-100 px-4 py-4 flex justify-between items-center shrink-0 rounded-t-2xl md:rounded-t-2xl">
-          <h2 className="text-xl font-bold text-gray-900 hidden md:flex items-center gap-2">
+        <div className="md:bg-white border-b border-gray-100 px-4 py-2 pt-[max(8px,env(safe-area-inset-top))] flex justify-between items-center shrink-0 rounded-t-2xl md:rounded-t-2xl">
+          <h2 className="text-lg md:text-xl font-bold text-gray-900 flex items-center gap-2">
             Secure Checkout
           </h2>
-          <div className="md:hidden"></div> {/* Spacer for mobile */}
-          <button onClick={onClose} className="text-gray-900 md:text-gray-400 font-bold md:font-normal text-sm hover:text-gray-900 bg-transparent border-none cursor-pointer tracking-wide mt-4 md:mt-0">
-            <span className="md:hidden">CANCEL</span>
-            <X className="hidden md:block w-6 h-6" />
+          <button onClick={onClose} aria-label="Close checkout" className="pressable w-11 h-11 grid place-items-center rounded-full text-gray-500 hover:bg-gray-200 bg-transparent border-none">
+            <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar relative md:p-6">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar relative md:p-6">
           <div className="flex flex-col lg:flex-row gap-2 md:gap-8 items-start">
             
             {/* Mobile-first Main Column */}

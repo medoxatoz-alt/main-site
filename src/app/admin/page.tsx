@@ -1,14 +1,14 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { displayContact } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
 import {
-  Loader2, LayoutDashboard, Users, Package, ShoppingBag,
-  BarChart3, XCircle, CreditCard, Store, ArrowLeft, FolderTree, HelpCircle, Tag
+  Loader2, LayoutDashboard, Users, Package, ShoppingBag, BarChart3, XCircle, CreditCard, Store,
+  ArrowLeft, FolderTree, HelpCircle, Image as ImageIcon, Tag, Home, Boxes, UserRound, ExternalLink, ScanBarcode,
 } from 'lucide-react';
 import AddProductModal from '@/components/AddProductModal';
 import VendorsTab from '@/sections/admin/VendorsTab';
@@ -18,62 +18,85 @@ import AnalyticsTab from '@/sections/admin/AnalyticsTab';
 import EditProductModal from '@/components/EditProductModal';
 import SubcategoriesTab from '@/sections/admin/SubcategoriesTab';
 import FaqsTab from '@/sections/admin/FaqsTab';
+import BannersTab from '@/sections/admin/BannersTab';
 import CouponsTab from '@/sections/admin/CouponsTab';
+import OverviewTab from '@/sections/admin/OverviewTab';
+import CustomersTab from '@/sections/admin/CustomersTab';
+import InventoryTab from '@/sections/admin/InventoryTab';
+import SkuSearchTab from '@/sections/admin/SkuSearchTab';
+import { productStock, LOW_STOCK } from '@/sections/admin/adminUtils';
 
-type Tab = 'vendors' | 'products' | 'orders' | 'all-orders' | 'cancelled-orders' | 'payments' | 'analytics' | 'vendor-products' | 'subcategories' | 'faqs' | 'coupons';
+type Tab =
+  | 'overview' | 'analytics'
+  | 'all-orders' | 'orders' | 'cancelled-orders' | 'payments'
+  | 'products' | 'vendor-products' | 'inventory' | 'sku-search' | 'subcategories'
+  | 'customers' | 'vendors'
+  | 'coupons' | 'faqs' | 'banners';
 
-interface NavItem {
-  id: Tab;
-  label: string;
-  icon: React.ReactNode;
-  accent?: 'gold' | 'red' | 'emerald' | 'blue' | 'purple' | 'teal';
-  dividerBefore?: boolean;
-}
+interface NavItem { id: Tab; label: string; icon: React.ElementType; badge?: 'vendors' | 'stock' | 'payments' }
 
-const NAV_ITEMS: NavItem[] = [
-  { id: 'vendors',         label: 'Vendors',          icon: <Users className="w-4 h-4" />,        accent: 'blue' },
-  { id: 'subcategories',   label: 'Subcategories',    icon: <FolderTree className="w-4 h-4" />,   accent: 'emerald' },
-  { id: 'products',        label: 'My Products',      icon: <Package className="w-4 h-4" />,      accent: 'gold' },
-  { id: 'orders',          label: 'My Orders',        icon: <ShoppingBag className="w-4 h-4" />,  accent: 'gold', dividerBefore: true },
-  { id: 'all-orders',      label: 'All Orders',        icon: <LayoutDashboard className="w-4 h-4" />, accent: 'blue' },
-  { id: 'cancelled-orders', label: 'Cancelled Orders',   icon: <XCircle className="w-4 h-4" />,      accent: 'red' },
-  { id: 'payments',        label: 'Payments',          icon: <CreditCard className="w-4 h-4" />,   accent: 'emerald' },
-  { id: 'analytics',       label: 'Analytics',         icon: <BarChart3 className="w-4 h-4" />,    accent: 'purple', dividerBefore: true },
-  { id: 'coupons',         label: 'Coupons & Offers',  icon: <Tag className="w-4 h-4" />,         accent: 'teal',   dividerBefore: true },
-  { id: 'faqs',            label: 'Help & FAQs',       icon: <HelpCircle className="w-4 h-4" />,   accent: 'blue' },
+const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+  { title: 'Dashboard', items: [
+    { id: 'overview', label: 'Overview', icon: Home, badge: 'payments' },
+    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+  ] },
+  { title: 'Sales', items: [
+    { id: 'all-orders', label: 'All orders', icon: LayoutDashboard },
+    { id: 'orders', label: 'My store orders', icon: ShoppingBag },
+    { id: 'cancelled-orders', label: 'Cancelled & refunds', icon: XCircle },
+    { id: 'payments', label: 'Payments', icon: CreditCard },
+  ] },
+  { title: 'Catalog', items: [
+    { id: 'products', label: 'My products', icon: Package },
+    { id: 'inventory', label: 'Inventory', icon: Boxes, badge: 'stock' },
+    { id: 'sku-search', label: 'SKU lookup', icon: ScanBarcode },
+    { id: 'subcategories', label: 'Categories', icon: FolderTree },
+  ] },
+  { title: 'People', items: [
+    { id: 'customers', label: 'Customers', icon: UserRound },
+    { id: 'vendors', label: 'Sellers', icon: Users, badge: 'vendors' },
+  ] },
+  { title: 'Marketing & support', items: [
+    { id: 'coupons', label: 'Coupons & offers', icon: Tag },
+    { id: 'faqs', label: 'Help & FAQs', icon: HelpCircle },
+    { id: 'banners', label: 'Banners', icon: ImageIcon },
+  ] },
 ];
 
-const ACCENT_ACTIVE: Record<string, string> = {
-  gold:    'bg-amber-500/10  text-amber-400   border-l-amber-400',
-  blue:    'bg-blue-500/10   text-blue-400    border-l-blue-400',
-  red:     'bg-red-500/10    text-red-400     border-l-red-400',
-  emerald: 'bg-emerald-500/10 text-emerald-400 border-l-emerald-400',
-  purple:  'bg-purple-500/10 text-purple-400  border-l-purple-400',
-  teal:    'bg-teal-500/10   text-teal-400    border-l-teal-400',
+const TAB_TITLES: Partial<Record<Tab, { title: string; sub: string }>> = {
+  overview: { title: 'Overview', sub: 'How the store is doing and what needs your attention' },
+  analytics: { title: 'Analytics', sub: 'Revenue and order breakdowns' },
+  'all-orders': { title: 'All orders', sub: 'Every order across MedoxAtoZ and sellers' },
+  orders: { title: 'My store orders', sub: 'Orders for products MedoxAtoZ sells directly' },
+  'cancelled-orders': { title: 'Cancelled & refunds', sub: 'Cancelled orders and their refund status' },
+  payments: { title: 'Payments', sub: 'Paid orders (approved and delivered)' },
+  products: { title: 'My products', sub: 'Products MedoxAtoZ sells directly' },
+  inventory: { title: 'Inventory', sub: 'Stock levels across the whole catalog' },
+  'sku-search': { title: 'SKU lookup', sub: 'Scan or type a SKU to find the product and the orders that need it' },
+  subcategories: { title: 'Categories', sub: 'Manage sub-categories' },
+  customers: { title: 'Customers', sub: 'Everyone who has signed up, with their order history' },
+  vendors: { title: 'Sellers', sub: 'Approve and manage marketplace sellers' },
+  coupons: { title: 'Coupons & offers', sub: 'Discount codes and promotions' },
+  faqs: { title: 'Help & FAQs', sub: 'Answers shown in the Help & guides sheet' },
+  banners: { title: 'Homepage Banners', sub: 'Manage the promotional image carousel on the homepage' },
 };
-const ACCENT_INACTIVE = 'text-slate-400 hover:text-slate-200 hover:bg-white/5 border-l-transparent';
 
-const TAB_TITLES: Partial<Record<Tab, string>> = {
-  vendors: 'Vendor Management', subcategories: 'Manage Subcategories', products: 'My Products',
-  orders: 'My Orders', 'all-orders': 'All Orders',
-  'cancelled-orders': 'Cancelled Orders', payments: 'Payments Overview',
-  analytics: 'Financial Analytics', coupons: 'Coupon & Discount Codes', faqs: 'Help & FAQs Management',
-};
+// Tabs that work on a phone; the rest are wide data tables.
+const MOBILE_TABS: Tab[] = ['overview', 'analytics'];
 
 function AdminDashboardContent() {
   const { user, loading } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
-  // Deep link support -- e.g. from a Shiprocket order's comment field
-  // (see server-main's buildOrderPortalLink), which always points here with
-  // ?tab=all-orders&orderId=<id> regardless of whether the order is
-  // platform- or vendor-owned, since only admin has Shiprocket access.
   const focusOrderId = searchParams.get('orderId') || undefined;
 
-  const [activeTab, setActiveTab] = useState<Tab>('vendors');
+  const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [vendors, setVendors] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
+  const [catalog, setCatalog] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
+  const [users, setUsers] = useState<any[]>([]);
+  const [attention, setAttention] = useState<any[]>([]);
   const [selectedVendorId, setSelectedVendorId] = useState<string | null>(null);
   const [selectedVendorName, setSelectedVendorName] = useState<string | null>(null);
   const [isFetching, setIsFetching] = useState(false);
@@ -85,39 +108,80 @@ function AdminDashboardContent() {
     if (!loading && (!user || user.role !== 'admin')) router.replace('/signin');
   }, [user, loading, router]);
 
+  // Deep links: ?orderId=… opens that order; ?tab=… opens a tab.
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-      setActiveTab('analytics');
-    }
-  }, []);
-
-  // A deep-linked order always lives on 'all-orders' -- runs after the
-  // mobile-width effect above so a link opened on a narrow screen still
-  // lands on the right tab instead of being overridden to 'analytics'.
-  useEffect(() => {
-    if (focusOrderId) {
-      setActiveTab('all-orders');
-    } else {
+    if (focusOrderId) setActiveTab('all-orders');
+    else {
       const tabParam = searchParams.get('tab') as Tab | null;
       if (tabParam) setActiveTab(tabParam);
     }
   }, [focusOrderId, searchParams]);
 
-  const fetchData = async () => {
+  // Whole catalog = public listing + the admin's own products (incl. unpublished).
+  const loadCatalog = useCallback(async () => {
+    if (!user) return [];
+    const [pub, own] = await Promise.all([
+      api.get('/products').then((r) => r.data || []).catch(() => []),
+      api.get(`/products/vendor/${user.uid}`).then((r) => r.data || []).catch(() => []),
+    ]);
+    const map = new Map<string, any>();
+    for (const p of [...pub, ...own]) map.set(p.id, p);
+    return [...map.values()];
+  }, [user]);
+
+  const fetchData = useCallback(async () => {
     if (!user) return;
     setIsFetching(true);
     setFetchError(false);
     try {
-      if (activeTab === 'vendors') {
-        setVendors((await api.get('/vendors')).data);
-      } else if (activeTab === 'products') {
-        setProducts((await api.get(`/products/vendor/${user.uid}`)).data);
-      } else if (activeTab === 'vendor-products' && selectedVendorId) {
-        setProducts((await api.get(`/products/vendor/${selectedVendorId}`)).data);
-      } else if (activeTab === 'orders') {
-        setOrders((await api.get('/orders/vendor')).data);
-      } else if (['all-orders', 'cancelled-orders', 'payments', 'analytics'].includes(activeTab)) {
-        setOrders((await api.get('/orders')).data);
+      switch (activeTab) {
+        case 'overview': {
+          const [o, v, c, a] = await Promise.all([
+            api.get('/orders').then((r) => r.data),
+            api.get('/vendors').then((r) => r.data).catch(() => []),
+            loadCatalog(),
+            api.get('/payments/intents/attention').then((r) => r.data).catch(() => []),
+          ]);
+          setOrders(o); setVendors(v); setCatalog(c); setAttention(a);
+          break;
+        }
+        case 'customers': {
+          const [u, o] = await Promise.all([api.get('/admin/users').then((r) => r.data), api.get('/orders').then((r) => r.data)]);
+          setUsers(u); setOrders(o);
+          break;
+        }
+        case 'inventory': {
+          const [c, v] = await Promise.all([loadCatalog(), api.get('/vendors').then((r) => r.data).catch(() => [])]);
+          setCatalog(c); setVendors(v);
+          break;
+        }
+        case 'sku-search': {
+          const [c, o, v] = await Promise.all([
+            loadCatalog(),
+            api.get('/orders').then((r) => r.data),
+            api.get('/vendors').then((r) => r.data).catch(() => []),
+          ]);
+          setCatalog(c); setOrders(o); setVendors(v);
+          break;
+        }
+        case 'vendors':
+          setVendors((await api.get('/vendors')).data);
+          break;
+        case 'products':
+          setProducts((await api.get(`/products/vendor/${user.uid}`)).data);
+          break;
+        case 'vendor-products':
+          if (selectedVendorId) setProducts((await api.get(`/products/vendor/${selectedVendorId}`)).data);
+          break;
+        case 'orders':
+          setOrders((await api.get('/orders/vendor')).data);
+          break;
+        case 'all-orders':
+        case 'cancelled-orders':
+        case 'payments':
+        case 'analytics':
+          setOrders((await api.get('/orders')).data);
+          break;
       }
     } catch {
       toast.error('Failed to fetch data');
@@ -125,133 +189,200 @@ function AdminDashboardContent() {
     } finally {
       setIsFetching(false);
     }
-  };
+  }, [user, activeTab, selectedVendorId, loadCatalog]);
 
-  useEffect(() => { if (user?.role === 'admin') fetchData(); }, [activeTab, selectedVendorId, user]);
+  useEffect(() => { if (user?.role === 'admin') fetchData(); }, [fetchData, user]);
+
+  // Sidebar badges (pending sellers, stock alerts, payment issues) — light, once.
+  const [badges, setBadges] = useState({ vendors: 0, stock: 0, payments: 0 });
+  const [badgeTick, setBadgeTick] = useState(0);
+  useEffect(() => {
+    if (user?.role !== 'admin') return;
+    Promise.all([
+      api.get('/vendors').then((r) => r.data).catch(() => []),
+      loadCatalog(),
+      api.get('/payments/intents/attention').then((r) => r.data).catch(() => []),
+    ]).then(([v, c, a]) => setBadges({
+      vendors: v.filter((x: any) => (x.status || 'pending') === 'pending').length,
+      stock: c.filter((p: any) => productStock(p) <= LOW_STOCK).length,
+      payments: a.length,
+    }));
+  }, [user, loadCatalog, badgeTick]);
 
   const handleApproveVendor = async (uid: string) => {
-    try { await api.patch(`/vendors/${uid}/approve`); toast.success('Vendor approved!'); fetchData(); }
-    catch { toast.error('Failed to approve vendor'); }
+    try { await api.patch(`/vendors/${uid}/approve`); toast.success('Seller approved'); fetchData(); }
+    catch { toast.error('Failed to approve seller'); }
   };
   const handleRejectVendor = async (uid: string) => {
-    try { await api.patch(`/vendors/${uid}/reject`); toast.success('Vendor rejected'); fetchData(); }
-    catch { toast.error('Failed to reject vendor'); }
+    try { await api.patch(`/vendors/${uid}/reject`); toast.success('Seller rejected'); fetchData(); }
+    catch { toast.error('Failed to reject seller'); }
   };
   const handleDeleteProduct = async (id: string) => {
     try { await api.delete(`/products/${id}`); toast.success('Product deleted'); fetchData(); }
     catch { toast.error('Failed to delete product'); }
   };
 
+  const go = (tab: Tab) => {
+    setActiveTab(tab);
+    if (searchParams.get('tab') || searchParams.get('orderId')) router.replace('/admin');
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-nav-bg flex items-center justify-center">
-        <div className="text-center">
-          <Loader2 className="w-10 h-10 text-amber-400 animate-spin mx-auto" />
-          <p className="mt-3 text-slate-400 text-sm font-medium">Loading Admin Panel…</p>
-        </div>
+        <Loader2 className="w-8 h-8 text-gold-primary animate-spin" />
       </div>
     );
   }
   if (!user || user.role !== 'admin') return null;
 
-  const currentTitle = activeTab === 'vendor-products' ? `${selectedVendorName}'s Products` : (TAB_TITLES[activeTab] || '');
+  const meta = activeTab === 'vendor-products'
+    ? { title: `${selectedVendorName}'s products`, sub: 'Products listed by this seller' }
+    : TAB_TITLES[activeTab] || { title: '', sub: '' };
+  const mobileOk = MOBILE_TABS.includes(activeTab);
 
   return (
     <>
-      {/* Mobile View Block Overlay (EXCEPT for Analytics) */}
-      {activeTab !== 'analytics' && (
-        <div className="lg:hidden fixed inset-0 z-[5000] bg-slate-900 flex flex-col items-center justify-center p-6 text-center text-white">
-          <div className="w-16 h-16 rounded-2xl bg-amber-500/10 flex items-center justify-center mb-6 border border-amber-500/20">
-            <Store className="w-8 h-8 text-amber-400" />
+      {/* Phones: data-table tabs need a wider screen */}
+      {!mobileOk && (
+        <div className="lg:hidden fixed inset-0 z-[5000] bg-nav-bg flex flex-col items-center justify-center p-6 text-center text-white">
+          <div className="w-14 h-14 rounded-2xl bg-white/[0.06] border border-white/10 grid place-items-center mb-5">
+            <Store className="w-7 h-7 text-gold-primary" />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight mb-2 text-white">Desktop Optimization Required</h1>
-          <p className="text-sm text-slate-400 max-w-sm leading-relaxed mb-6">
-            The Admin Panel contains administrative grids and management options designed for desktop devices. Please log in from a PC to access these sections.
+          <h1 className="text-lg font-semibold mb-2">Open this on a computer</h1>
+          <p className="text-sm text-white/60 max-w-sm leading-relaxed mb-6">
+            {meta.title} uses wide tables. On your phone you can use the Overview and Analytics.
           </p>
-          <button 
-            onClick={() => router.push('/')}
-            className="px-6 py-2.5 bg-white hover:bg-slate-100 text-slate-900 font-bold rounded-xl text-sm transition-all"
-          >
-            Go Back to Store
-          </button>
+          <div className="flex gap-2">
+            <button onClick={() => go('overview')} className="h-10 px-5 bg-gold-primary text-ink font-semibold rounded-full text-sm">Go to Overview</button>
+            <button onClick={() => router.push('/')} className="h-10 px-5 bg-white/[0.08] border border-white/10 text-white font-medium rounded-full text-sm">Store</button>
+          </div>
         </div>
       )}
 
-      <div className={`min-h-screen flex bg-page ${activeTab !== 'analytics' ? 'hidden lg:flex' : 'flex w-full'}`}>
-        {/* ── Sidebar ─────────────────────────────────────────────── */}
-        <aside className={`${activeTab === 'analytics' ? 'hidden lg:flex' : 'flex'} w-60 flex-shrink-0 bg-nav-bg flex flex-col shadow-2xl`}>
-          {/* Brand */}
-          <div className="px-5 py-5 border-b border-white/5">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-amber-400 flex items-center justify-center shadow-md">
-                <Store className="w-4 h-4 text-amber-900" />
-              </div>
-              <div>
-                <div className="text-white font-semibold text-sm leading-tight">MedoxAtoZ</div>
-                <div className="text-amber-400/60 text-[10px] font-semibold tracking-widest uppercase">Admin</div>
-              </div>
+      <div className="min-h-screen flex bg-page">
+        {/* ── Sidebar ── */}
+        <aside className="hidden lg:flex w-64 shrink-0 bg-nav-bg flex-col sticky top-0 h-screen">
+          <div className="px-5 h-16 flex items-center gap-2.5 border-b border-white/[0.06]">
+            <div className="w-8 h-8 rounded-lg bg-gold-primary grid place-items-center">
+              <Store className="w-4 h-4 text-ink" />
+            </div>
+            <div>
+              <div className="text-white font-semibold text-sm leading-tight">MedoxAtoZ</div>
+              <div className="text-white/40 text-[11px]">Admin console</div>
             </div>
           </div>
 
-          {/* Nav */}
-          <nav className="flex-1 py-3 overflow-y-auto">
-            {NAV_ITEMS.map(({ id, label, icon, accent = 'gold', dividerBefore }) => {
-              const isActive = activeTab === id;
-              return (
-                <div key={id}>
-                  {dividerBefore && <div className="h-px bg-white/5 mx-4 my-2" />}
-                  <button
-                    onClick={() => { setActiveTab(id); setIsFetching(true); }}
-                    className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium transition-all duration-150 border-l-2 cursor-pointer text-left ${
-                      isActive ? ACCENT_ACTIVE[accent] : ACCENT_INACTIVE
-                    }`}
-                  >
-                    {icon}
-                    {label}
-                  </button>
-                </div>
-              );
-            })}
+          <nav className="flex-1 overflow-y-auto overscroll-contain scrollbar-dark py-3">
+            {NAV_GROUPS.map((g) => (
+              <div key={g.title} className="mb-3">
+                <div className="px-5 pb-1.5 text-[11px] font-medium text-white/35">{g.title}</div>
+                {g.items.map(({ id, label, icon: Icon, badge }) => {
+                  const active = activeTab === id || (id === 'vendors' && activeTab === 'vendor-products');
+                  const n = badge ? badges[badge] : 0;
+                  return (
+                    <button
+                      key={id}
+                      onClick={() => go(id)}
+                      className={`mx-2 w-[calc(100%-16px)] flex items-center gap-3 px-3 h-9 rounded-lg text-[13.5px] transition-colors ${
+                        active ? 'bg-white/[0.09] text-white font-medium' : 'text-white/60 hover:text-white hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 ${active ? 'text-gold-primary' : ''}`} />
+                      <span className="flex-1 text-left">{label}</span>
+                      {n > 0 && (
+                        <span className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-semibold grid place-items-center tabular-nums ${badge === 'payments' ? 'bg-red-500 text-white' : 'bg-gold-primary text-ink'}`}>
+                          {n}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
 
-          {/* Footer */}
-          <div className="px-4 py-4 border-t border-white/5 bg-white/[0.02]">
-            <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-full bg-amber-400/20 border border-amber-400/30 flex items-center justify-center text-amber-400 text-xs font-bold flex-shrink-0">
-                {user.email?.[0]?.toUpperCase()}
-              </div>
-              <div className="min-w-0">
-                <div className="text-white text-xs font-semibold truncate">{displayContact(user.email)}</div>
-                <div className="text-slate-500 text-[10px]">Administrator</div>
-              </div>
+          <div className="px-4 py-4 border-t border-white/[0.06] flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-full bg-gold-primary/15 border border-gold-primary/25 grid place-items-center text-gold-primary text-xs font-semibold shrink-0">
+              {(user.name || user.email || 'A').charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <div className="text-white text-xs font-medium truncate">{user.name || displayContact(user.email)}</div>
+              <div className="text-white/40 text-[11px] truncate">{displayContact(user.email)}</div>
             </div>
           </div>
         </aside>
 
-        {/* ── Main ───────────────────────────────────────────────── */}
-        <main className="flex-1 overflow-y-auto">
-          {/* Top bar */}
-          <header className="bg-white border-b border-gray-200 px-8 py-4 flex items-center gap-4 sticky top-0 z-10">
+        {/* ── Main ── */}
+        <main className="flex-1 min-w-0">
+          <header className="bg-white/90 backdrop-blur border-b border-line px-4 lg:px-8 h-16 flex items-center gap-3 sticky top-0 z-10">
             {activeTab === 'vendor-products' && (
               <button
-                onClick={() => { setActiveTab('vendors'); setSelectedVendorId(null); setSelectedVendorName(null); }}
-                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-all cursor-pointer"
+                onClick={() => { go('vendors'); setSelectedVendorId(null); setSelectedVendorName(null); }}
+                className="w-8 h-8 grid place-items-center rounded-lg text-gray-500 hover:text-ink hover:bg-gray-100"
+                aria-label="Back to sellers"
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
             )}
-            <h1 className="text-lg font-bold text-gray-900">{currentTitle}</h1>
+            <div className="min-w-0">
+              <h1 className="text-[17px] font-semibold text-ink leading-tight truncate">{meta.title}</h1>
+              <p className="text-[12.5px] text-text-muted truncate hidden sm:block">{meta.sub}</p>
+            </div>
             <div className="ml-auto flex items-center gap-2">
+              {/* Phone: switch between the two mobile tabs */}
+              <div className="lg:hidden inline-flex p-0.5 rounded-lg bg-gray-100">
+                {MOBILE_TABS.map((t) => (
+                  <button key={t} onClick={() => go(t)} className={`h-8 px-3 rounded-md text-[12.5px] font-medium ${activeTab === t ? 'bg-white text-ink shadow-sm' : 'text-gray-600'}`}>
+                    {TAB_TITLES[t]!.title}
+                  </button>
+                ))}
+              </div>
               <button
                 onClick={() => router.push('/')}
-                className="px-3.5 py-2 text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-all cursor-pointer"
+                className="h-9 px-3.5 text-[13px] font-medium text-ink border border-line bg-white hover:bg-gray-50 rounded-lg inline-flex items-center gap-1.5"
               >
-                ← Back to Store
+                <ExternalLink className="w-3.5 h-3.5" /> <span className="hidden sm:inline">View store</span>
               </button>
             </div>
           </header>
 
-          <div className="p-6 md:p-8">
+          <div className="p-4 lg:p-8 max-w-[1600px]">
+            {activeTab === 'overview' && (
+              <OverviewTab
+                orders={orders} vendors={vendors} products={catalog} attention={attention}
+                isFetching={isFetching} onRefresh={() => { fetchData(); setBadgeTick((n) => n + 1); }}
+                onNavigate={(t) => go(t)}
+              />
+            )}
+            {activeTab === 'analytics' && <AnalyticsTab orders={orders} isFetching={isFetching} />}
+            {activeTab === 'customers' && (
+              <CustomersTab users={users} orders={orders} isFetching={isFetching} fetchError={fetchError} />
+            )}
+            {activeTab === 'inventory' && (
+              <>
+                <InventoryTab
+                  products={catalog} vendors={vendors} viewerUid={user.uid}
+                  isFetching={isFetching} fetchError={fetchError}
+                  onEdit={(p) => setProductToEdit(p)}
+                />
+                <EditProductModal isOpen={!!productToEdit} product={productToEdit} onClose={() => setProductToEdit(null)} onSuccess={fetchData} />
+              </>
+            )}
+            {activeTab === 'sku-search' && (
+              <>
+                <SkuSearchTab
+                  products={catalog} orders={orders} isFetching={isFetching}
+                  sellerName={(p) => {
+                    if (!p.is_sold_by_vendor || p.vendorId === user.uid || p.vendorId === 'admin') return 'Sold by MedoxAtoZ';
+                    const v = vendors.find((x) => x.uid === p.vendorId);
+                    return `Seller: ${v?.storeName || 'Marketplace seller'}`;
+                  }}
+                  onEdit={(p) => setProductToEdit(p)}
+                />
+                <EditProductModal isOpen={!!productToEdit} product={productToEdit} onClose={() => setProductToEdit(null)} onSuccess={fetchData} />
+              </>
+            )}
             {activeTab === 'vendors' && (
               <VendorsTab
                 vendors={vendors} isFetching={isFetching} fetchError={fetchError}
@@ -259,9 +390,7 @@ function AdminDashboardContent() {
                 onViewProducts={(uid, name) => { setSelectedVendorId(uid); setSelectedVendorName(name); setActiveTab('vendor-products'); }}
               />
             )}
-            {activeTab === 'subcategories' && (
-              <SubcategoriesTab isFetching={isFetching} fetchError={fetchError} />
-            )}
+            {activeTab === 'subcategories' && <SubcategoriesTab isFetching={isFetching} fetchError={fetchError} />}
             {(activeTab === 'products' || activeTab === 'vendor-products') && (
               <>
                 <ProductsTab
@@ -271,19 +400,14 @@ function AdminDashboardContent() {
                   showAddButton={activeTab === 'products'}
                 />
                 <AddProductModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} onSuccess={fetchData} />
-                <EditProductModal 
-                  isOpen={!!productToEdit} 
-                  product={productToEdit} 
-                  onClose={() => setProductToEdit(null)} 
-                  onSuccess={fetchData} 
-                />
+                <EditProductModal isOpen={!!productToEdit} product={productToEdit} onClose={() => setProductToEdit(null)} onSuccess={fetchData} />
               </>
             )}
             {activeTab === 'orders' && (
               <OrdersTab
                 orders={orders} isFetching={isFetching} fetchError={fetchError}
                 viewerUid={user.uid} viewerRole="admin" onRefresh={fetchData}
-                title="My Orders" icon={<ShoppingBag className="w-4 h-4 text-amber-600" />}
+                title="My store orders" icon={<ShoppingBag className="w-4 h-4 text-amber-600" />}
                 emptyMessage="No orders yet."
               />
             )}
@@ -291,7 +415,7 @@ function AdminDashboardContent() {
               <OrdersTab
                 orders={orders} isFetching={isFetching} fetchError={fetchError}
                 viewerUid={user.uid} viewerRole="admin" showVendorCol onRefresh={fetchData}
-                title="All Orders" icon={<LayoutDashboard className="w-4 h-4 text-blue-600" />}
+                title="All orders" icon={<LayoutDashboard className="w-4 h-4 text-blue-600" />}
                 focusOrderId={focusOrderId}
               />
             )}
@@ -299,30 +423,24 @@ function AdminDashboardContent() {
               <OrdersTab
                 orders={orders} isFetching={isFetching} fetchError={fetchError}
                 viewerUid={user.uid} viewerRole="admin"
-                filter={o => o.status === 'Cancelled'} showVendorCol onRefresh={fetchData}
-                title="Cancelled Orders" icon={<XCircle className="w-4 h-4 text-gray-500" />}
-                headerBg="from-gray-50 to-white" emptyMessage="No cancelled orders."
+                filter={(o) => o.status === 'Cancelled'} showVendorCol onRefresh={fetchData}
+                title="Cancelled orders" icon={<XCircle className="w-4 h-4 text-gray-500" />}
+                emptyMessage="No cancelled orders."
               />
             )}
             {activeTab === 'payments' && (
               <OrdersTab
                 orders={orders} isFetching={isFetching} fetchError={fetchError}
                 viewerUid={user.uid} viewerRole="admin"
-                filter={o => o.status === 'Delivered' || o.status === 'Approved'}
+                filter={(o) => o.status === 'Delivered' || o.status === 'Approved'}
                 showVendorCol onRefresh={fetchData}
                 title="Payments" icon={<CreditCard className="w-4 h-4 text-emerald-600" />}
-                headerBg="from-emerald-50/60 to-white" emptyMessage="No payments found."
+                emptyMessage="No payments found."
               />
             )}
-            {activeTab === 'analytics' && (
-              <AnalyticsTab orders={orders} isFetching={isFetching} />
-            )}
-            {activeTab === 'coupons' && (
-              <CouponsTab />
-            )}
-            {activeTab === 'faqs' && (
-              <FaqsTab />
-            )}
+            {activeTab === 'coupons' && <CouponsTab />}
+            {activeTab === 'faqs' && <FaqsTab />}
+            {activeTab === 'banners' && <BannersTab />}
           </div>
         </main>
       </div>
@@ -334,7 +452,7 @@ export default function AdminDashboard() {
   return (
     <Suspense fallback={
       <div className="min-h-screen bg-nav-bg flex items-center justify-center">
-        <Loader2 className="w-10 h-10 text-amber-400 animate-spin" />
+        <Loader2 className="w-8 h-8 text-gold-primary animate-spin" />
       </div>
     }>
       <AdminDashboardContent />

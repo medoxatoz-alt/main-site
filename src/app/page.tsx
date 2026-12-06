@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import ProductCard from '@/components/ProductCard';
+import HeroCarousel from '@/components/HeroCarousel';
 
 import api, { getCategoriesCached, getProductsCached, peekProducts, peekCategories } from '@/lib/api';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -160,7 +161,7 @@ function HomeContent() {
   useEffect(() => {
     getCategoriesCached()
       .then((d: any) => setCategories(d?.mainCategories || []))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -299,40 +300,8 @@ function HomeContent() {
         ) : (
           /* ---------------- Home ---------------- */
           <div className="flex flex-col gap-9 md:gap-12 pt-4 md:pt-6 pb-6">
-            {/* 1. Promo banner */}
-            <div className="px-4 md:px-0">
-              <section className="relative overflow-hidden rounded-2xl md:rounded-3xl bg-[#14181d] text-white animate-in fade-in zoom-in-[0.98] duration-500">
-                <div className="absolute -right-16 -top-24 w-72 h-72 md:w-[420px] md:h-[420px] rounded-full bg-gold-primary/15 blur-3xl" aria-hidden />
-                <div className="absolute right-8 bottom-0 w-40 h-40 rounded-full bg-gold-primary/10 blur-2xl" aria-hidden />
-                <div className="relative flex flex-col md:flex-row md:items-center md:justify-between gap-5 p-5 md:p-10">
-                  <div className="max-w-xl">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-primary">Wholesale for clinics</span>
-                    <h1 className="mt-2 text-[22px] leading-[1.2] md:text-[36px] font-semibold tracking-tight">
-                      Welcome to <span className="text-gold-primary">MedoxAtoZ</span>
-                    </h1>
-                    <p className="mt-2 text-[13.5px] md:text-[15px] text-white/60">Genuine medical supplies and clinic essentials at wholesale prices, delivered across India.</p>
-                    <a
-                      href={deals.length ? '#deals' : '#rows'}
-                      className="pressable mt-5 inline-flex items-center gap-1.5 h-10 md:h-11 px-5 rounded-full bg-gold-primary text-ink text-[14px] font-semibold hover:bg-gold-hover"
-                    >
-                      Shop deals <ChevronRight className="w-4 h-4" />
-                    </a>
-                  </div>
-                  <ul className="flex flex-wrap md:flex-col md:flex-nowrap gap-1.5 md:gap-3">
-                    {[
-                      { icon: ShieldCheck, t: '100% genuine' },
-                      { icon: Receipt, t: 'GST invoices' },
-                      { icon: Truck, t: 'Doorstep delivery' },
-                    ].map(({ icon: Icon, t }) => (
-                      <li key={t} className="shrink-0 flex items-center gap-1.5 md:gap-2 h-8 md:h-11 px-2.5 md:px-4 rounded-full md:rounded-xl bg-white/[0.06] border border-white/[0.08] text-[11.5px] md:text-[14px] text-white/80">
-                        <Icon className="w-3.5 h-3.5 md:w-4 md:h-4 text-gold-primary" />
-                        {t}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </section>
-            </div>
+            {/* 1. Promo carousel */}
+            <HeroCarousel />
 
             {loading ? (
               <>

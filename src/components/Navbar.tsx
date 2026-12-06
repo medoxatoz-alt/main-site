@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import Link from 'next/link';
 import { displayContact } from '@/lib/format';
@@ -38,7 +38,7 @@ import { useGeolocatedAddress } from '@/hooks/useGeolocatedAddress';
 /* ---------------------------------------------------------------- */
 
 const searchShell =
-  'order-3 md:order-2 w-full md:flex-1 md:max-w-[640px] flex items-center h-10 md:h-11 rounded-xl bg-white/[0.08] border border-white/[0.06] transition-colors duration-200 focus-within:bg-white focus-within:border-white';
+  'order-3 md:order-2 w-full md:flex-1 md:max-w-[640px] flex items-center h-11 rounded-xl bg-white/[0.08] border border-white/[0.06] transition-colors duration-200 focus-within:bg-white focus-within:border-white';
 
 function SearchBarInput() {
   const router = useRouter();
@@ -362,7 +362,7 @@ export default function Navbar({ hideTabBar = false }: { hideTabBar?: boolean } 
   return (
     <>
       <header className="bg-nav-bg sticky top-0 z-[1000] pt-safe">
-        <div className="max-w-[1500px] mx-auto flex flex-wrap md:flex-nowrap items-center justify-between gap-x-6 gap-y-2.5 px-4 md:px-6 py-2.5 md:py-0 md:h-[72px]">
+        <div className="max-w-[1500px] mx-auto flex flex-wrap md:flex-nowrap items-center justify-between gap-x-2 md:gap-x-6 gap-y-2.5 px-4 md:px-6 py-2.5 md:py-0 md:h-[72px]">
 
           {/* Logo */}
           <Link href="/" className="order-1 shrink-0 flex items-center pressable" aria-label="MedoxAtoZ home">
@@ -387,7 +387,7 @@ export default function Navbar({ hideTabBar = false }: { hideTabBar?: boolean } 
             {/* Mobile: compact location + account */}
             <button
               onClick={detectLocation}
-              className="pressable md:hidden flex items-center gap-1 h-9 px-2.5 rounded-full text-[12px] text-white/75 bg-white/[0.06] border-none max-w-[150px]"
+              className="pressable md:hidden flex items-center gap-1 h-11 px-2.5 rounded-full text-[12px] text-white/75 bg-white/[0.06] border-none max-w-[120px] sm:max-w-[150px]"
               aria-label="Set delivery location"
             >
               <MapPin className="w-3.5 h-3.5 shrink-0" />
@@ -396,7 +396,7 @@ export default function Navbar({ hideTabBar = false }: { hideTabBar?: boolean } 
             <button
               onClick={() => setIsAccountSheetOpen(true)}
               aria-label="Account menu"
-              className="pressable md:hidden w-9 h-9 grid place-items-center rounded-full text-white/85 bg-white/[0.06] border-none ml-1"
+              className="pressable md:hidden w-11 h-11 grid place-items-center rounded-full text-white/85 bg-white/[0.06] border-none ml-1"
             >
               <User className="w-[18px] h-[18px]" />
             </button>

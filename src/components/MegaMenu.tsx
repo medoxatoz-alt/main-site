@@ -1,6 +1,6 @@
-﻿'use client';
+'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { getCategoriesCached } from '@/lib/api';
 import { usePathname } from 'next/navigation';
@@ -56,10 +56,12 @@ export default function MegaMenu() {
   const pathname = usePathname();
   const leaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const scrollContainerRef = useRef<HTMLUListElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
   const activeItemRef = useRef<HTMLLIElement | null>(null);
   const [showLeftScroll, setShowLeftScroll] = useState(false);
   const [showRightScroll, setShowRightScroll] = useState(false);
+  const [notchRect, setNotchRect] = useState<{ left: number; width: number } | null>(null);
 
   const checkScroll = () => {
     if (scrollContainerRef.current) {
@@ -69,11 +71,35 @@ export default function MegaMenu() {
     }
   };
 
+  const measureNotch = useCallback(() => {
+    const activeEl = activeItemRef.current;
+    const trackEl = trackRef.current;
+    if (!activeEl || !trackEl) {
+      setNotchRect(null);
+      return;
+    }
+    const labelEl = activeEl.querySelector('[data-tab-label]') as HTMLElement | null;
+    const labelWidth = labelEl ? labelEl.offsetWidth : activeEl.offsetWidth;
+    const width = Math.max(88, Math.min(activeEl.offsetWidth + 18, labelWidth + 46));
+    const center = activeEl.offsetLeft + activeEl.offsetWidth / 2;
+    const left = Math.max(0, center - width / 2);
+    setNotchRect({ left, width });
+  }, []);
+
   useEffect(() => {
     checkScroll();
-    window.addEventListener('resize', checkScroll);
-    return () => window.removeEventListener('resize', checkScroll);
-  }, [categoriesConfig.mainCategories.length]);
+    const onResize = () => {
+      checkScroll();
+      measureNotch();
+    };
+    window.addEventListener('resize', onResize);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
+    if (ro && trackRef.current) ro.observe(trackRef.current);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      ro?.disconnect();
+    };
+  }, [categoriesConfig.mainCategories.length, measureNotch]);
 
   const scrollByAmount = (offset: number) => {
     if (scrollContainerRef.current) {
@@ -139,7 +165,11 @@ export default function MegaMenu() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, [hoveredDesktopCat]);
 
-  // Auto-scroll active item into view on mount or route shift
+  // Auto-scroll active item into view & re-measure curved notch on mount or route shift
+  useLayoutEffect(() => {
+    measureNotch();
+  }, [pathname, categoriesConfig.mainCategories.length, loading, measureNotch]);
+
   useEffect(() => {
     if (activeItemRef.current && scrollContainerRef.current) {
       activeItemRef.current.scrollIntoView({
@@ -165,13 +195,16 @@ export default function MegaMenu() {
   if (loading) {
     return (
       <div className="bg-nav-bg">
-        <div className="max-w-[1500px] mx-auto px-4 py-3 flex items-center gap-4 overflow-hidden">
+        <div className="max-w-[1500px] mx-auto px-4 pt-2.5 pb-1 flex items-center gap-4 overflow-hidden">
           {Array.from({ length: 9 }).map((_, i) => (
-            <div key={i} className="flex flex-col items-center gap-2 shrink-0 min-w-[64px]">
-              <div className="w-10 h-10 rounded-full bg-white/[0.06] animate-pulse" />
-              <div className="w-12 h-2.5 bg-white/[0.06] rounded animate-pulse" />
+            <div key={i} className="flex flex-col items-center gap-2 shrink-0 min-w-[76px]">
+              <div className="w-9 h-9 md:w-10 md:h-10 rounded-xl bg-white/[0.06] animate-pulse" />
+              <div className="w-12 h-3 bg-white/[0.06] rounded animate-pulse mb-2" />
             </div>
           ))}
+        </div>
+        <div className="bg-[#171b22] border-b border-white/[0.06] py-1.5 px-4 text-center">
+          <div className="h-4 w-72 mx-auto bg-white/[0.05] rounded animate-pulse" />
         </div>
       </div>
     );
@@ -198,29 +231,33 @@ export default function MegaMenu() {
     const inner = (
       <>
         <span
-          className={`w-10 h-10 rounded-full grid place-items-center transition-colors duration-200 ${
-            active ? 'bg-gold-primary text-ink' : on ? 'bg-white/[0.14] text-white' : 'bg-white/[0.06] text-white/70 group-hover/item:bg-white/[0.12] group-hover/item:text-white'
+          className={`w-9 h-9 md:w-10 md:h-10 rounded-xl grid place-items-center transition-all duration-200 ${
+            active
+              ? 'bg-gold-primary text-ink shadow-sm'
+              : on
+                ? 'bg-white/[0.1] text-white'
+                : 'bg-transparent text-white/70 group-hover/item:bg-white/[0.08] group-hover/item:text-white'
           }`}
         >
-          <Icon className="w-[18px] h-[18px] stroke-[1.9]" />
+          <Icon className="w-[19px] h-[19px] stroke-[1.9]" />
         </span>
         <span
+          data-tab-label
           title={title}
-          className={`mt-1.5 text-[11.5px] leading-tight whitespace-nowrap truncate max-w-[92px] lg:max-w-full transition-colors ${
-            on ? 'text-white font-semibold' : 'text-white/60 font-medium group-hover/item:text-white'
+          className={`mt-1.5 h-[30px] flex items-center justify-center px-2 text-[11.5px] leading-tight whitespace-nowrap truncate max-w-[96px] lg:max-w-[132px] transition-colors ${
+            active
+              ? 'text-gold-primary font-semibold'
+              : on
+                ? 'text-white font-semibold'
+                : 'text-white/65 font-medium group-hover/item:text-white'
           }`}
         >
           {label}
         </span>
-        <span
-          className={`absolute -bottom-[11px] left-3 right-3 h-[2px] rounded-full bg-gold-primary origin-center transition-transform duration-300 ease-[var(--ease-out-expo)] ${
-            active ? 'scale-x-100' : 'scale-x-0'
-          }`}
-        />
       </>
     );
     const cls =
-      'pressable group/item relative flex flex-col items-center justify-center min-w-[72px] lg:w-full px-2 border-none bg-transparent';
+      'pressable group/item relative z-10 flex flex-col items-center justify-end min-w-[76px] lg:w-full px-2 pt-2.5 pb-0 border-none bg-transparent';
     return href ? (
       <Link href={href} className={cls} aria-current={active ? 'page' : undefined}>{inner}</Link>
     ) : (
@@ -234,10 +271,15 @@ export default function MegaMenu() {
     <>
       {/* Category strip */}
       <div
-        className="bg-nav-bg border-b border-white/[0.06] relative z-30 select-none"
+        className="bg-nav-bg relative z-30 select-none"
         onMouseLeave={handleMouseLeaveMenu}
       >
-        <div className="w-full max-w-[1500px] mx-auto relative px-1 md:px-4">
+        <div className="relative">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px] bg-[#9a812e]"
+          />
+          <div className="w-full max-w-[1500px] mx-auto relative z-10">
           {showLeftScroll && (
             <button
               onClick={() => scrollByAmount(-280)}
@@ -248,38 +290,94 @@ export default function MegaMenu() {
             </button>
           )}
 
-          <ul
+          <div
             ref={scrollContainerRef}
             onScroll={checkScroll}
-            className="flex items-stretch gap-1 overflow-x-auto no-scrollbar scroll-smooth snap-x py-2.5 px-2 lg:overflow-visible lg:justify-between lg:px-0"
+            className="overflow-x-auto no-scrollbar scroll-smooth snap-x"
             style={{ WebkitOverflowScrolling: 'touch' }}
           >
-            <li className="shrink-0 snap-start lg:flex-1 lg:min-w-0 flex justify-center" onMouseEnter={() => setHoveredDesktopCat(null)}>
-              {renderItem({ onClick: () => setIsMobileMenuOpen(true), icon: LayoutGrid, label: "All", active: false })}
-            </li>
-
-            {mainCategories.map((mainCat) => {
-              const isCurrentPage = isCatActivePage(mainCat.id);
-              const IconComponent = getCategoryIcon(mainCat.id, mainCat.name);
-              return (
+            <div ref={trackRef} className="relative inline-flex min-w-full items-stretch">
+              <ul className="flex items-stretch w-full gap-1 px-3 md:px-4 lg:justify-between">
                 <li
-                  key={mainCat.id}
-                  ref={isCurrentPage ? activeItemRef : null}
+                  ref={isForYouActive ? activeItemRef : null}
                   className="shrink-0 snap-start lg:flex-1 lg:min-w-0 flex justify-center"
-                  onMouseEnter={() => handleMouseEnterCat(mainCat.id)}
+                  onMouseEnter={() => setHoveredDesktopCat(null)}
                 >
-                  {renderItem({
-                    href: getCatUrl(mainCat),
-                    icon: IconComponent,
-                    label: shortName(mainCat.name),
-                    title: mainCat.name,
-                    active: isCurrentPage,
-                    highlighted: hoveredDesktopCat === mainCat.id,
-                  })}
+                  {isForYouActive
+                    ? renderItem({
+                        onClick: () => setIsMobileMenuOpen(true),
+                        icon: LayoutGrid,
+                        label: 'All',
+                        active: true,
+                      })
+                    : renderItem({
+                        href: '/',
+                        icon: LayoutGrid,
+                        label: 'All',
+                        active: false,
+                      })}
                 </li>
-              );
-            })}
-          </ul>
+
+                {mainCategories.map((mainCat) => {
+                  const isCurrentPage = isCatActivePage(mainCat.id);
+                  const IconComponent = getCategoryIcon(mainCat.id, mainCat.name);
+                  return (
+                    <li
+                      key={mainCat.id}
+                      ref={isCurrentPage ? activeItemRef : null}
+                      className="shrink-0 snap-start lg:flex-1 lg:min-w-0 flex justify-center"
+                      onMouseEnter={() => handleMouseEnterCat(mainCat.id)}
+                    >
+                      {renderItem({
+                        href: getCatUrl(mainCat),
+                        icon: IconComponent,
+                        label: shortName(mainCat.name),
+                        title: mainCat.name,
+                        active: isCurrentPage,
+                        highlighted: hoveredDesktopCat === mainCat.id,
+                      })}
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {/* Curved tab shifter border & fill */}
+              {notchRect && (
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[30px] flex items-end z-0"
+                >
+                  <div
+                    className="h-full border-b-[1.5px] border-[#9a812e] transition-[width] duration-300 ease-[var(--ease-out-expo)] shrink-0"
+                    style={{ width: notchRect.left }}
+                  />
+                  <div
+                    className="h-[30px] shrink-0 transition-[width] duration-300 ease-[var(--ease-out-expo)]"
+                    style={{ width: notchRect.width }}
+                  >
+                    <svg
+                      viewBox="0 0 140 30"
+                      preserveAspectRatio="none"
+                      className="w-full h-full block"
+                    >
+                      <path
+                        d="M 0 30 L 0 29.25 C 10 29.25, 10 1.5, 22 1.5 L 118 1.5 C 130 1.5, 130 29.25, 140 29.25 L 140 30 Z"
+                        fill="#171b22"
+                      />
+                      <path
+                        d="M 0 29.25 C 10 29.25, 10 1.5, 22 1.5 L 118 1.5 C 130 1.5, 130 29.25, 140 29.25"
+                        fill="none"
+                        stroke="#9a812e"
+                        strokeWidth="1.5"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </svg>
+                  </div>
+                  <div className="flex-1 h-full border-b-[1.5px] border-[#9a812e]" />
+                </div>
+              )}
+            </div>
+          </div>
 
           {showRightScroll && (
             <button
@@ -290,6 +388,14 @@ export default function MegaMenu() {
               <ChevronRight className="w-5 h-5" />
             </button>
           )}
+          </div>
+        </div>
+
+        {/* Slim trust strip seamlessly connected to the active tab pocket */}
+        <div className="bg-[#171b22] border-b border-white/[0.06] py-1.5 px-4 text-center">
+          <p className="text-[11px] md:text-[12px] font-medium text-white/80 tracking-wide truncate">
+            100% Genuine Supplies <span className="mx-1.5 text-gold-primary/60">|</span> Wholesale Prices <span className="mx-1.5 text-gold-primary/60">|</span> Pan-India Delivery
+          </p>
         </div>
 
         {/* Desktop mega dropdown */}
@@ -301,7 +407,7 @@ export default function MegaMenu() {
           onMouseLeave={handleMouseLeaveMenu}
         >
           {hoveredCat && (
-            <div className="bg-nav-bg border-t border-white/[0.06] shadow-[0_24px_48px_-12px_rgba(0,0,0,0.5)] rounded-b-2xl">
+            <div className="bg-[#171b22] border-t border-white/[0.06] shadow-[0_24px_48px_-12px_rgba(0,0,0,0.5)] rounded-b-2xl">
               <div className="max-w-[1500px] mx-auto px-6 lg:px-8 py-6">
                 <div className="flex items-center justify-between pb-4 mb-4 border-b border-white/[0.08]">
                   <h3 className="text-white text-[15px] font-semibold">{hoveredCat.name}</h3>

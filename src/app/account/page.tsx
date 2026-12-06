@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { displayContact } from '@/lib/format';
+import { displayContact, formatAddress } from '@/lib/format';
 import Navbar from '@/components/Navbar';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -120,6 +120,7 @@ export default function Account() {
 
   const [showEditModal, setShowEditModal] = useState(false);
   const [editLoading, setEditLoading] = useState(false);
+  const originalVendorAddress = useRef('');
   const [profileForm, setProfileForm] = useState({
     name: '',
     storeName: '',
@@ -144,12 +145,16 @@ export default function Account() {
       try {
         const res = await api.get('/vendors/me');
         const v = res.data;
+        // Address is stored as a map of parts; edit it as readable text and
+        // remember the original so an untouched address isn't rewritten.
+        const addressText = formatAddress(v.address);
+        originalVendorAddress.current = addressText;
         setProfileForm({
           name: '',
-          storeName: v.storeName || '',
-          phone: v.phone || '',
-          gstNumber: v.gstNumber || '',
-          address: v.address || '',
+          storeName: typeof v.storeName === 'string' ? v.storeName : '',
+          phone: typeof v.phone === 'string' ? v.phone : '',
+          gstNumber: (typeof v.gstNumber === 'string' && v.gstNumber) || (typeof v.gst === 'string' ? v.gst : ''),
+          address: addressText,
         });
       } catch {
         toast.error('Failed to load vendor details');
@@ -165,11 +170,14 @@ export default function Account() {
     setSavingAddress(true);
     try {
       if (user?.role === 'vendor') {
+        const addressChanged = profileForm.address.trim() !== originalVendorAddress.current;
         await api.put('/vendors/me', {
           storeName: profileForm.storeName,
           phone: profileForm.phone,
           gstNumber: profileForm.gstNumber,
-          address: profileForm.address,
+          // The API stores addresses as a map; sending plain text would be
+          // dropped and wipe the saved address. Only send it when edited.
+          ...(addressChanged ? { address: { line1: profileForm.address.trim() } } : {}),
         });
       } else {
         await api.put('/user/profile', { name: profileForm.name });

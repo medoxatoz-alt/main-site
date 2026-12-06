@@ -228,7 +228,7 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto overscroll-contain custom-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar">
           {!user ? (
             <div className="h-full flex flex-col items-center justify-center text-center px-8 animate-in fade-in duration-300">
               <div className="w-14 h-14 rounded-full bg-gray-100 grid place-items-center mb-4">
@@ -309,11 +309,11 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
 
                       <div className="mt-auto pt-2 flex items-center justify-between">
                         {/* Quantity stepper */}
-                        <div className="flex items-center h-9 border border-line rounded-full overflow-hidden bg-white">
+                        <div className="flex items-center h-11 border border-line rounded-full overflow-hidden bg-white">
                           <button
                             onClick={() => handleUpdateQty(item.productId, item.quantity - 1, item.variantId)}
                             aria-label="Decrease quantity"
-                            className="pressable w-9 h-full grid place-items-center text-gray-600 hover:bg-gray-50 border-none bg-transparent"
+                            className="pressable w-11 h-full grid place-items-center text-gray-600 hover:bg-gray-50 border-none bg-transparent"
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
@@ -324,7 +324,7 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
                             onClick={() => handleUpdateQty(item.productId, item.quantity + 1, item.variantId)}
                             disabled={item.quantity >= stock}
                             aria-label="Increase quantity"
-                            className="pressable w-9 h-full grid place-items-center text-gray-600 hover:bg-gray-50 disabled:opacity-40 border-none bg-transparent"
+                            className="pressable w-11 h-full grid place-items-center text-gray-600 hover:bg-gray-50 disabled:opacity-40 border-none bg-transparent"
                           >
                             <Plus className="w-3.5 h-3.5" />
                           </button>
@@ -332,7 +332,7 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
 
                         <button
                           onClick={() => handleRemove(item.productId, item.variantId)}
-                          className="pressable w-9 h-9 grid place-items-center text-gray-400 hover:text-red-600 rounded-full hover:bg-red-50 border-none bg-transparent"
+                          className="pressable w-11 h-11 grid place-items-center text-gray-400 hover:text-red-600 rounded-full hover:bg-red-50 border-none bg-transparent"
                           aria-label="Remove item"
                         >
                           {isItemRemoving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}

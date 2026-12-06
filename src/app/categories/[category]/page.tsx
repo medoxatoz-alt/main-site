@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useState, use, useMemo, useRef } from 'react';
 import Navbar from '@/components/Navbar';

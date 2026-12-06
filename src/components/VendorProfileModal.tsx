@@ -4,6 +4,12 @@ import { useState, useEffect } from 'react';
 import { X, Building2, Phone, Mail, FileText, MapPin, Calendar, Shield, ShieldCheck, ShieldAlert } from 'lucide-react';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
+import { formatAddress } from '@/lib/format';
+
+// Only ever render primitives -- a stray object in a vendor record must not
+// crash the modal ("Objects are not valid as a React child").
+const asText = (v: unknown): string =>
+  typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
 
 interface VendorProfileModalProps {
   vendorId?: string;
@@ -136,12 +142,12 @@ export default function VendorProfileModal({
                 </div>
                 <div className="min-w-0 flex-1">
                   <h4 className="font-semibold text-gray-900 text-base leading-snug truncate">
-                    {vendor.storeName || 'N/A'}
+                    {asText(vendor.storeName) || 'N/A'}
                   </h4>
                   <div className="flex items-center gap-1.5 mt-1">
                     <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${statusInfo.bg}`}>
                       <StatusIcon className="w-3.5 h-3.5" />
-                      {vendor.status ? vendor.status.charAt(0).toUpperCase() + vendor.status.slice(1) : 'Pending'}
+                      {asText(vendor.status) ? asText(vendor.status).charAt(0).toUpperCase() + asText(vendor.status).slice(1) : 'Pending'}
                     </span>
                   </div>
                 </div>
@@ -154,7 +160,7 @@ export default function VendorProfileModal({
                   <Mail className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" />
                   <div>
                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Email Address</p>
-                    <p className="text-sm font-semibold text-gray-800 mt-0.5 break-all">{vendor.email || 'N/A'}</p>
+                    <p className="text-sm font-semibold text-gray-800 mt-0.5 break-all">{asText(vendor.email) || 'N/A'}</p>
                   </div>
                 </div>
 
@@ -163,7 +169,7 @@ export default function VendorProfileModal({
                   <Phone className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" />
                   <div>
                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Phone Number</p>
-                    <p className="text-sm font-semibold text-gray-800 mt-0.5">{vendor.phone || 'N/A'}</p>
+                    <p className="text-sm font-semibold text-gray-800 mt-0.5">{asText(vendor.phone) || 'N/A'}</p>
                   </div>
                 </div>
 
@@ -172,7 +178,7 @@ export default function VendorProfileModal({
                   <FileText className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" />
                   <div>
                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">GST IN</p>
-                    <p className="text-sm font-semibold text-gray-800 mt-0.5 font-mono">{vendor.gstNumber || 'Not Provided'}</p>
+                    <p className="text-sm font-semibold text-gray-800 mt-0.5 font-mono">{asText(vendor.gstNumber) || asText(vendor.gst) || 'Not Provided'}</p>
                   </div>
                 </div>
 
@@ -181,12 +187,12 @@ export default function VendorProfileModal({
                   <MapPin className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" />
                   <div>
                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Business Address</p>
-                    <p className="text-sm font-semibold text-gray-800 mt-0.5 leading-relaxed whitespace-pre-wrap">{vendor.address || 'N/A'}</p>
+                    <p className="text-sm font-semibold text-gray-800 mt-0.5 leading-relaxed whitespace-pre-wrap">{formatAddress(vendor.address) || 'N/A'}</p>
                   </div>
                 </div>
 
                 {/* Created At */}
-                {vendor.createdAt && (
+                {typeof vendor.createdAt === 'string' && !Number.isNaN(new Date(vendor.createdAt).getTime()) && (
                   <div className="flex items-start gap-3 p-3 bg-gray-50 rounded-xl border border-gray-100/50">
                     <Calendar className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" />
                     <div>

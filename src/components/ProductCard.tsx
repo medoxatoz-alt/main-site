@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { Loader2, Check, Plus } from 'lucide-react';
 
@@ -86,7 +86,7 @@ export default function ProductCard({ product, onAddToCart }: ProductCardProps) 
 
   // Cycle through images on hover
   useEffect(() => {
-    if (!isHovered || images.length <= 1) {
+    if (!isHovered || images.length <= 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setCurrentImageIndex(0);
       return;
     }
@@ -123,9 +123,9 @@ export default function ProductCard({ product, onAddToCart }: ProductCardProps) 
 
   return (
     <div
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      className="group relative flex flex-col bg-white rounded-2xl border border-line p-2 sm:p-2.5 transition-[box-shadow,border-color,transform] duration-300 ease-[var(--ease-out-expo)] hover:border-gray-300 hover:shadow-[0_10px_30px_-8px_rgba(16,24,40,0.14)] active:scale-[0.985] animate-in fade-in animation-duration-500"
+      onPointerEnter={e => { if (e.pointerType === 'mouse') setIsHovered(true); }}
+      onPointerLeave={() => setIsHovered(false)}
+      className="product-card group relative flex flex-col bg-white rounded-2xl border border-line p-2 sm:p-2.5 transition-[box-shadow,border-color,transform] duration-200 ease-[var(--ease-out-expo)] hover:border-gray-300 hover:shadow-[0_10px_30px_-8px_rgba(16,24,40,0.14)] animate-in fade-in duration-300"
     >
       {/* Image tile — uniform grey backdrop so mixed product photos look consistent */}
       <Link
@@ -141,7 +141,7 @@ export default function ProductCard({ product, onAddToCart }: ProductCardProps) 
               key={idx}
               src={imgUrl}
               alt={`${product.title} - view ${idx + 1}`}
-              loading={idx === 0 ? 'eager' : 'lazy'}
+              loading="lazy"
               decoding="async"
               onLoad={idx === 0 ? () => setImgLoaded(true) : undefined}
               onError={idx === 0 ? () => setImgLoaded(true) : undefined}
@@ -188,7 +188,7 @@ export default function ProductCard({ product, onAddToCart }: ProductCardProps) 
         </Link>
 
         {/* Price */}
-        <div className="flex items-baseline gap-1.5 mt-1.5 whitespace-nowrap overflow-hidden">
+        <div className="flex flex-wrap items-baseline gap-x-1.5 mt-1.5">
           <span className="text-[15px] sm:text-[16px] font-semibold text-ink tabular-nums">
             ₹{price.toLocaleString('en-IN')}
           </span>
@@ -200,8 +200,9 @@ export default function ProductCard({ product, onAddToCart }: ProductCardProps) 
         {/* Add to cart */}
         <button
           onClick={handleAddToCart}
-          disabled={isOutOfStock || isAdding}
-          className={`pressable relative z-10 mt-2.5 w-full h-9 rounded-lg text-[13px] font-semibold flex items-center justify-center gap-1.5 border ${
+          disabled={isOutOfStock || isAdding || isAddedRecently}
+          aria-busy={isAdding}
+          className={`pressable relative z-10 mt-2.5 w-full h-11 sm:h-10 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-1.5 border ${
             isOutOfStock
               ? 'bg-gray-50 text-gray-400 border-line cursor-not-allowed'
               : isAddedRecently
