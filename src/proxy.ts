@@ -17,7 +17,7 @@ export function proxy(request: NextRequest) {
 
     if (!signedIn) {
       const signInUrl = new URL('/signin', request.url);
-      signInUrl.searchParams.set('redirect', pathname);
+      signInUrl.searchParams.set('redirect', pathname + request.nextUrl.search);
       return NextResponse.redirect(signInUrl);
     }
   }

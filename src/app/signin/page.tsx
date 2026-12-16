@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import api, { saveToken } from '@/lib/api';
@@ -34,6 +34,11 @@ function SignInContent() {
 
   const { refreshUser } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedRedirect = searchParams.get('redirect');
+  // Restrict return destinations to local paths.
+  const destination = requestedRedirect && /^\/(?![\/\\])/.test(requestedRedirect) && !/[\\\u0000-\u001f]/.test(requestedRedirect)
+    ? requestedRedirect : '/';
 
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   const recaptchaWidgetIdRef = useRef<number | null>(null);
@@ -85,7 +90,7 @@ function SignInContent() {
       await refreshUser();
       await signOut(auth); // Clear local firebase state, rely on HTTP cookie
       toast.success('Logged in successfully!');
-      router.push('/');
+      router.replace(destination);
     } catch (err: any) {
       if (err.response?.status === 404 && err.response?.data?.code === 'USER_NOT_FOUND') {
         toast.error('Account not found. Redirecting to Sign Up...');
@@ -109,7 +114,7 @@ function SignInContent() {
       if (res.data.token) saveToken(res.data.token);
       await refreshUser();
       toast.success('Logged in successfully!');
-      router.push('/');
+      router.replace(destination);
     } catch (err: any) {
       const code = err.response?.data?.code;
       if (err.response?.status === 404 && code === 'USER_NOT_FOUND') {

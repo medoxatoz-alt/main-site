@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter } from 'next/font/google';
+import './inter.css';
 import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 import { Toaster } from 'react-hot-toast';
@@ -10,7 +10,6 @@ import ExitConfirmationModal from '@/components/ExitConfirmationModal';
 import HelpSectionModal from '@/components/HelpSectionModal';
 import PageMotion from '@/components/PageMotion';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://medoxatoz.com'),
@@ -103,14 +102,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" data-scroll-behavior="smooth" className={inter.variable}>
+    <html lang="en" data-scroll-behavior="smooth" className="inter-font">
       <head>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
         />
       </head>
-      <body className={inter.className} style={{ display: 'flex', flexDirection: 'column', minHeight: '100dvh' }}>
+      <body className="inter-font" style={{ display: 'flex', flexDirection: 'column', minHeight: '100dvh' }}>
         <AuthProvider>
           <ServiceWorkerRegistrar />
           <PageMotion />

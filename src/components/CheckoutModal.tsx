@@ -6,10 +6,35 @@ import toast from 'react-hot-toast';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { Loader2, MapPin, Lock, X, Plus, Phone, Tag, Check, Sparkles, ChevronRight, Percent } from 'lucide-react';
-import { load } from '@cashfreepayments/cashfree-js';
 import PhoneVerification from '@/components/PhoneVerification';
 import { lockScroll, unlockScroll } from '@/components/ui/Sheet';
 import { useGeolocatedAddress } from '@/hooks/useGeolocatedAddress';
+
+// The server independently verifies the full checkout fingerprint. This
+// client fingerprint only selects a stored retry key on older mobile browsers.
+async function checkoutFingerprint(payload: unknown): Promise<string> {
+  const text = JSON.stringify(payload);
+  if (globalThis.crypto?.subtle) {
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
+  }
+  let a = 2166136261, b = 5381;
+  for (let i = 0; i < text.length; i++) {
+    a = Math.imul(a ^ text.charCodeAt(i), 16777619);
+    b = Math.imul(b, 33) ^ text.charCodeAt(i);
+  }
+  return 'local-' + (a >>> 0).toString(16) + '-' + (b >>> 0).toString(16);
+}
+
+function checkoutRequestUuid(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return crypto.randomUUID();
+  if (typeof globalThis.crypto?.getRandomValues !== 'function') throw new Error('Secure checkout is unavailable on this browser.');
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
 
 // Resolves a cart line's price against the matching variant when the line
 // has a variantId, falling back to the product's flat price otherwise --
@@ -28,19 +53,24 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
   const [productDetails, setProductDetails] = useState<Record<string, any>>({});
   const [addresses, setAddresses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [checkoutLoadError, setCheckoutLoadError] = useState('');
+  const loadController = useRef<AbortController | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const savedAddressRef = useRef('');
   const [paymentMethod] = useState<'CASHFREE'>('CASHFREE');
   const [useNewAddress, setUseNewAddress] = useState(false);
   const [showAddressSelector, setShowAddressSelector] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [pincodeLoading, setPincodeLoading] = useState(false);
   const { detect: detectLocation, detecting: detectingLoc } = useGeolocatedAddress({ onError: (msg) => toast.error(msg) });
-  const [cashfree, setCashfree] = useState<any>(null);
   // Synchronous re-entrancy guard for the Pay button -- `placingOrder` state
   // only disables the button after a re-render, which leaves a window where
   // two rapid clicks/taps could both start a checkout (two separate Cashfree
   // sessions) before React commits. A ref is checked/set immediately, with
   // no such gap.
   const submittingRef = useRef(false);
+  const checkoutAttempt = useRef<{ fingerprint: string; id: string } | null>(null);
 
   // Coupon States
   const [couponCodeInput, setCouponCodeInput] = useState('');
@@ -55,6 +85,9 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
   const [availableCoupons, setAvailableCoupons] = useState<any[]>([]);
   const [showAvailableCoupons, setShowAvailableCoupons] = useState(false);
   const [loadingCoupons, setLoadingCoupons] = useState(false);
+  const cartSnapshot = useRef('');
+  cartSnapshot.current = JSON.stringify(cartItems);
+  useEffect(() => { setAppliedCoupon(null); setCouponCodeInput(''); }, [cartItems]);
 
   const [shipping, setShipping] = useState<{
     id?: string;
@@ -110,21 +143,6 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
       clearTimeout(timer);
     };
   }, [shipping.pincode, useNewAddress]);
-
-  // Initialize Cashfree SDK
-  useEffect(() => {
-    const initializeCashfree = async () => {
-      try {
-        const cf = await load({
-          mode: process.env.NEXT_PUBLIC_CASHFREE_ENV?.toUpperCase() === 'PRODUCTION' ? 'production' : 'sandbox',
-        });
-        setCashfree(cf);
-      } catch (err) {
-        console.error('Failed to load Cashfree SDK:', err);
-      }
-    };
-    initializeCashfree();
-  }, []);
 
   const autoFillCheckoutLocation = async () => {
     try {
@@ -186,72 +204,63 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
   }, [isOpen, user]);
 
   const fetchData = useCallback(async () => {
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
+    const { signal } = controller;
+    setLoading(true);
+    setCheckoutLoadError('');
     try {
       const [cartRes, addrRes] = await Promise.all([
-        api.get('/cart'),
-        api.get('/user/addresses')
+        buyNowItem ? Promise.resolve({ data: [buyNowItem] }) : api.get('/cart', { signal, timeout: 15000 }),
+        api.get('/user/addresses', { signal, timeout: 15000 }),
       ]);
-
-      const items = buyNowItem ? [buyNowItem] : cartRes.data;
-      if (items.length === 0) {
+      const items = cartRes.data;
+      if (!Array.isArray(items) || !Array.isArray(addrRes.data)) throw new Error('Invalid checkout response');
+      if (!items.length) {
         toast('Your cart is empty');
-        onClose();
+        closeRef.current();
         return;
       }
+      const ids: string[] = Array.from(new Set<string>(items.map((i: any) => i.productId)));
+      const batches = Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => ids.slice(i * 50, (i + 1) * 50));
+      const products = await Promise.all(batches.map(batch =>
+        api.post('/products/bulk', { ids: batch }, { signal, timeout: 15000 }).then(r => r.data)
+      ));
+      if (signal.aborted) return;
+      const details: Record<string, any> = {};
+      for (const product of products.flat()) if (product?.id) details[product.id] = product;
       setCartItems(items);
-
+      setProductDetails(details);
+      setAddresses(addrRes.data);
+      if (ids.some(id => !details[id])) {
+        setCheckoutLoadError('Some items are unavailable. Review your cart before paying.');
+      }
       const savedAddresses = addrRes.data;
-      setAddresses(savedAddresses);
-
       if (savedAddresses.length > 0) {
-        const defaultAddress = savedAddresses.find((a: any) => a.isDefault) || savedAddresses[0];
-        setShipping(prev => ({ ...prev, ...defaultAddress }));
+        const address = savedAddresses.find((a: any) => a.isDefault) || savedAddresses[0];
+        setShipping(prev => ({ ...prev, ...address }));
+        setUseNewAddress(false);
       } else {
         setUseNewAddress(true);
-        setShipping(s => ({ ...s, fullName: user?.name || '' }));
+        setShipping(prev => ({ ...prev, fullName: prev.fullName || user?.name || '' }));
       }
-
-      const uniqueProductIds: string[] = Array.from(new Set(items.map((i: any) => i.productId)));
-      const fetchResults = await Promise.all(uniqueProductIds.map(async (productId) => {
-        try {
-          const prodRes = await api.get(`/products/${productId}`);
-          return { productId, data: prodRes.data, ok: true as const };
-        } catch (err) {
-          console.error(`Failed to fetch product ${productId}`, err);
-          return { productId, ok: false as const };
-        }
-      }));
-
-      const details: Record<string, any> = {};
-      for (const result of fetchResults) {
-        if (result.ok) {
-          details[result.productId] = result.data;
-        } else {
-          // Auto-remove unavailable product
-          try {
-            await api.delete(`/cart/${result.productId}`);
-            setCartItems(prev => prev.filter(i => i.productId !== result.productId));
-          } catch (delErr) {
-            console.error(`Failed to auto-remove unavailable product ${result.productId}`, delErr);
-          }
-        }
-      }
-      setProductDetails(details);
     } catch {
-      toast.error('Failed to load checkout details');
+      if (!signal.aborted) setCheckoutLoadError('Could not load checkout details. Please try again.');
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }, [user, router, buyNowItem]);
+  }, [user?.uid, user?.name, buyNowItem?.productId, buyNowItem?.quantity, buyNowItem?.variantId]);
 
   useEffect(() => {
-    if (user && isOpen) fetchData();
-  }, [user, isOpen, fetchData]);
+    if (user && isOpen) void fetchData();
+    return () => { loadController.current?.abort(); };
+  }, [user?.uid, isOpen, fetchData]);
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (submittingRef.current) return;
+    if (submittingRef.current || loading || checkoutLoadError || validatingCoupon) return;
 
     if (!shipping.fullName?.trim() || !shipping.phone?.trim() || !shipping.address?.trim() || !shipping.city?.trim() || !shipping.state?.trim() || !shipping.pincode?.trim()) {
       toast.error('Please fill in all shipping details.');
@@ -267,11 +276,14 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
     setPlacingOrder(true);
 
     try {
+      // Saving an address should never delay payment creation.
       if (useNewAddress && shipping.address.trim() !== '') {
-        try {
-          await api.post('/user/addresses', shipping);
-        } catch (e) {
-          console.error('Failed to auto-save new address', e);
+        const addressKey = JSON.stringify(shipping);
+        if (savedAddressRef.current !== addressKey) {
+          savedAddressRef.current = addressKey;
+          void api.post('/user/addresses', shipping).catch(() => {
+            if (savedAddressRef.current === addressKey) savedAddressRef.current = '';
+          });
         }
       }
 
@@ -279,11 +291,23 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
         cartItems: cartItems.map(i => ({ productId: i.productId, quantity: i.quantity, variantId: i.variantId })),
         shippingDetails: shipping,
         couponCode: appliedCoupon?.code || undefined,
+        cartMode: buyNowItem ? 'buy_now' : 'cart',
       };
 
       if (paymentMethod === 'CASHFREE') {
-        const { data } = await api.post('/payments/cashfree/create-order', payload);
+        const fingerprint = await checkoutFingerprint(payload);
+        const storageKey = 'medox_checkout_attempt_' + user?.uid;
+        if (checkoutAttempt.current?.fingerprint !== fingerprint) {
+          let saved: { fingerprint: string; id: string } | null = null;
+          try { saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); } catch { /* storage unavailable */ }
+          checkoutAttempt.current = saved?.fingerprint === fingerprint && typeof saved.id === 'string' ? saved : { fingerprint, id: checkoutRequestUuid() };
+          try { sessionStorage.setItem(storageKey, JSON.stringify(checkoutAttempt.current)); } catch { /* memory fallback */ }
+        }
+        const { data } = await api.post('/payments/cashfree/create-order', { ...payload, checkoutRequestId: checkoutAttempt.current.id });
 
+        if (Math.abs(Number(data.finalAmount) - totalAmount) > 0.01 && !window.confirm('The confirmed checkout total is ₹' + Number(data.finalAmount).toLocaleString('en-IN') + '. Continue to payment?')) {
+          submittingRef.current = false; setPlacingOrder(false); return;
+        }
         if (!data.payment_session_id) {
           throw new Error('Failed to create Cashfree session');
         }
@@ -301,7 +325,7 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
         // (confirmed: it doesn't navigate to a custom URI scheme), so the app
         // can't wait on that; it acts on its own foreground-return signal instead.
         if (typeof window !== 'undefined' && window.navigator.userAgent.includes('MedoxApp/') && (window as any).ReactNativeWebView) {
-          const payUrl = `${window.location.origin}/checkout/pay?session=${encodeURIComponent(data.payment_session_id)}`;
+          const payUrl = `${window.location.origin}/checkout/pay?session=${encodeURIComponent(data.payment_session_id)}&mode=${data.environment === 'PRODUCTION' ? 'production' : 'sandbox'}`;
           (window as any).ReactNativeWebView.postMessage(JSON.stringify({
             type: 'open-checkout',
             payload: { url: payUrl, cashfreeOrderId: data.cashfree_order_id },
@@ -309,12 +333,10 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
           return;
         }
 
-        if (!cashfree) {
-          toast.error('Payment gateway is still initializing. Please try again in a moment.');
-          submittingRef.current = false;
-          setPlacingOrder(false);
-          return;
-        }
+        // Use the environment of the server-created session.
+        const { load } = await import('@cashfreepayments/cashfree-js');
+        const cashfree = await load({ mode: data.environment === 'PRODUCTION' ? 'production' : 'sandbox' });
+        if (!cashfree) throw new Error('Payment gateway could not be loaded.');
 
         // Open Cashfree Drop-in Checkout
         const checkoutOptions = {
@@ -322,23 +344,27 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
           redirectTarget: '_self',
         };
 
-        cashfree.checkout(checkoutOptions).then((result: any) => {
-          if (result.error) {
-            console.error('Cashfree Error:', result.error);
-            toast.error(result.error.message || 'Payment failed or cancelled.');
-            submittingRef.current = false;
-            setPlacingOrder(false);
-          } else if (result.redirect) {
+        const result: any = await cashfree.checkout(checkoutOptions);
+        {
+          if (result?.error) {
+            router.push('/checkout/status?cashfree_order_id=' + encodeURIComponent(data.cashfree_order_id));
+          } else if (result?.redirect) {
             // Handled by Cashfree SDK natively
-          } else if (result.paymentDetails) {
+          } else if (result?.paymentDetails) {
             // Because redirectTarget is '_self', the browser should automatically
             // redirect to our return_url (/checkout/status) upon success.
-            console.log('redirect...');
+            router.push('/checkout/status?cashfree_order_id=' + encodeURIComponent(data.cashfree_order_id));
           }
-        });
+          else { toast.error('Payment status is not confirmed yet. Check your orders before retrying.'); submittingRef.current = false; setPlacingOrder(false); }
+        }
       }
 
     } catch (err: any) {
+      const orderId = err.response?.data?.cashfree_order_id;
+      if (orderId && err.response?.status === 409 && ['Payment already confirmed.', 'Check your payment status.'].includes(err.response?.data?.error)) {
+        checkoutAttempt.current = null;
+        router.push('/checkout/status?cashfree_order_id=' + encodeURIComponent(orderId)); return;
+      }
       const msg = err.response?.data?.error || err.message || 'Something went wrong. Please try again.';
       toast.error(msg);
       submittingRef.current = false;
@@ -370,11 +396,13 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
       return;
     }
     setValidatingCoupon(true);
+    const snapshot = cartSnapshot.current;
     try {
       const res = await api.post('/coupons/validate', {
         code,
         cartItems: cartItems.map(i => ({ productId: i.productId, quantity: i.quantity, variantId: i.variantId })),
       });
+      if (snapshot !== cartSnapshot.current) return;
       if (res.data?.valid) {
         setAppliedCoupon({
           code: res.data.code,
@@ -523,6 +551,15 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
             <div className="flex-1 w-full flex flex-col gap-2.5 md:gap-6 md:bg-transparent">
               
               <form id="checkoutForm" onSubmit={handlePlaceOrder} className="hidden"></form>
+              {checkoutLoadError && (
+                <div role="alert" className="mx-2 md:mx-0 rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">
+                  <p>{checkoutLoadError}</p>
+                  <div className="mt-2 flex gap-4 font-semibold">
+                    <button type="button" onClick={() => void fetchData()}>Retry</button>
+                    <button type="button" onClick={() => { onClose(); router.push('/'); }}>Continue shopping</button>
+                  </div>
+                </div>
+              )}
 
               {/* Address Block */}
               <div className="bg-white px-5 py-4 border border-gray-100 rounded-2xl shadow-[var(--shadow-soft)] mx-2 md:mx-0">
@@ -564,7 +601,7 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
                   type="submit"
                   form="checkoutForm"
                   onClick={handlePlaceOrder}
-                  disabled={placingOrder || !shipping.address}
+                  disabled={placingOrder || !shipping.address || !!checkoutLoadError || validatingCoupon || !cartItems.length}
                   className="w-full py-4 bg-gold-primary hover:bg-gold-hover text-text-main font-bold rounded-xl shadow-md transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   {placingOrder ? (
@@ -816,7 +853,7 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
                    type="submit"
                    form="checkoutForm"
                    onClick={handlePlaceOrder}
-                   disabled={placingOrder || !shipping.address}
+                   disabled={placingOrder || !shipping.address || !!checkoutLoadError || validatingCoupon || !cartItems.length}
                    className="w-full py-4 bg-gold-primary hover:bg-gold-hover text-text-main font-bold rounded-xl transition-all shadow-md active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2"
                  >
                    {placingOrder ? (

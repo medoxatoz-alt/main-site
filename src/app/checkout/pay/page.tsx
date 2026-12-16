@@ -16,20 +16,22 @@ import { Loader2, XCircle } from 'lucide-react';
 function PayContent() {
   const searchParams = useSearchParams();
   const session = searchParams.get('session');
+  const mode = searchParams.get('mode');
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!session) {
-      setError('Missing payment session.');
+    if (!session || (mode !== 'production' && mode !== 'sandbox')) {
+      setError('Missing or invalid payment session.');
       return;
     }
 
     let cancelled = false;
 
     load({
-      mode: process.env.NEXT_PUBLIC_CASHFREE_ENV?.toUpperCase() === 'PRODUCTION' ? 'production' : 'sandbox',
+      mode: mode === 'production' ? 'production' : 'sandbox',
     }).then((cashfree) => {
-      if (cancelled || !cashfree) return;
+      if (cancelled) return;
+      if (!cashfree) throw new Error('Payment gateway unavailable');
       return cashfree.checkout({ paymentSessionId: session, redirectTarget: '_self' });
     }).then((result: any) => {
       if (cancelled) return;
@@ -43,7 +45,7 @@ function PayContent() {
     });
 
     return () => { cancelled = true; };
-  }, [session]);
+  }, [session, mode]);
 
   if (error) {
     return (
@@ -52,7 +54,9 @@ function PayContent() {
           <XCircle className="w-12 h-12 text-red-500" />
         </div>
         <h1 className="text-2xl font-semibold text-gray-900 mb-4 tracking-tight">Something went wrong</h1>
-        <p className="text-lg text-gray-600 max-w-md mx-auto">{error}</p>
+        <p role="alert" className="text-lg text-gray-600 max-w-md mx-auto">{error}</p>
+        <button type="button" onClick={() => window.location.reload()}
+          className="mt-6 rounded-xl bg-gold-primary px-5 py-3 font-semibold text-ink">Retry gateway</button>
       </div>
     );
   }

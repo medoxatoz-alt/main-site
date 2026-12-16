@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { Loader2, Check, Plus } from 'lucide-react';
 
@@ -16,7 +16,7 @@ interface Product {
 interface ProductCardProps {
   product: Product;
   /** Callback fired when the user clicks the add to cart button */
-  onAddToCart?: (product: Product) => void | Promise<void>;
+  onAddToCart?: (product: Product) => void | boolean | Promise<void | boolean>;
 }
 
 // ----------------------------------------------------------------------
@@ -59,6 +59,7 @@ export default function ProductCard({ product, onAddToCart }: ProductCardProps) 
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
+  const addingRef = useRef(false);
   const [isAddedRecently, setIsAddedRecently] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
 
@@ -105,14 +106,19 @@ export default function ProductCard({ product, onAddToCart }: ProductCardProps) 
   const handleAddToCart = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (isOutOfStock || isAdding || isAddedRecently) return;
+    if (isOutOfStock || addingRef.current || isAddedRecently) return;
     if (onAddToCart) {
+      addingRef.current = true;
       setIsAdding(true);
       try {
-        await onAddToCart(product);
+        const result = await onAddToCart(product);
+        if (result === false) return;
         setIsAddedRecently(true);
         setTimeout(() => setIsAddedRecently(false), 1800);
+      } catch {
+        // The caller reports the error.
       } finally {
+        addingRef.current = false;
         setIsAdding(false);
       }
     } else {

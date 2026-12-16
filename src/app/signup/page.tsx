@@ -80,7 +80,7 @@ function SignUpContent() {
 
   // Real-time password criteria evaluation
   const passwordCriteria = useMemo(() => {
-    const hasLength = password.length >= 8;
+    const hasLength = password.length >= 12;
     const hasNumber = /\d/.test(password);
     const hasSpecialOrUpper = /[A-Z]/.test(password) || /[^A-Za-z0-9]/.test(password);
     const isMatching = password.length > 0 && password === confirmPassword;
@@ -136,8 +136,8 @@ function SignUpContent() {
       toast.error('Please enter your full name.');
       return;
     }
-    if (password.length < 8) {
-      toast.error('Password must be at least 8 characters long.');
+    if (password.length < 12) {
+      toast.error('Password must be at least 12 characters long.');
       return;
     }
     if (password !== confirmPassword) {
@@ -371,7 +371,7 @@ function SignUpContent() {
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Password (min 8 characters)"
+                      placeholder="Password (min 12 characters)"
                       required
                       className="w-full pl-4 pr-12 py-3.5 border border-gray-300 rounded-[32px] text-[15px] outline-none transition-all focus:border-black focus:ring-1 focus:ring-black"
                     />
@@ -423,7 +423,7 @@ function SignUpContent() {
                       <div className="grid grid-cols-2 gap-2 pt-1">
                         <div className={`flex items-center gap-1.5 ${passwordCriteria.hasLength ? 'text-emerald-600 font-semibold' : 'text-gray-400'}`}>
                           {passwordCriteria.hasLength ? <Check className="w-3.5 h-3.5" /> : <XIcon className="w-3.5 h-3.5" />}
-                          8+ characters
+                          12+ characters
                         </div>
                         <div className={`flex items-center gap-1.5 ${passwordCriteria.hasNumber ? 'text-emerald-600 font-semibold' : 'text-gray-400'}`}>
                           {passwordCriteria.hasNumber ? <Check className="w-3.5 h-3.5" /> : <XIcon className="w-3.5 h-3.5" />}

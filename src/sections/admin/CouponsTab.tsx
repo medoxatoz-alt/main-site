@@ -28,6 +28,7 @@ import {
 
 export interface CouponItem {
   id: string;
+  visibility?: 'public' | 'private';
   code: string;
   description: string;
   discountType: 'PERCENTAGE' | 'FLAT';
@@ -60,6 +61,7 @@ export default function CouponsTab() {
   // Form states
   const [formData, setFormData] = useState({
     code: '',
+    visibility: 'private' as 'public' | 'private',
     description: '',
     discountType: 'PERCENTAGE' as 'PERCENTAGE' | 'FLAT',
     discountValue: 10,
@@ -110,13 +112,13 @@ export default function CouponsTab() {
   };
 
   const handleDelete = async (id: string, code: string) => {
-    if (!window.confirm(`Are you sure you want to delete coupon "${code}"? This action cannot be undone.`)) {
+    if (!window.confirm(`Archive coupon "${code}"? It will be disabled and retained for history.`)) {
       return;
     }
     try {
       await api.delete(`/coupons/${id}`);
       setCoupons(prev => prev.filter(c => c.id !== id));
-      toast.success(`Coupon "${code}" deleted successfully.`);
+      toast.success(`Coupon "${code}" archived.`);
     } catch (err: any) {
       toast.error(err.response?.data?.error || 'Failed to delete coupon.');
     }
@@ -126,6 +128,7 @@ export default function CouponsTab() {
     setEditingCoupon(null);
     setFormData({
       code: '',
+      visibility: 'private',
       description: '',
       discountType: 'PERCENTAGE',
       discountValue: 10,
@@ -144,6 +147,7 @@ export default function CouponsTab() {
     setEditingCoupon(coupon);
     setFormData({
       code: coupon.code,
+      visibility: coupon.visibility || 'public',
       description: coupon.description || '',
       discountType: coupon.discountType,
       discountValue: coupon.discountValue,
@@ -181,6 +185,7 @@ export default function CouponsTab() {
     try {
       const payload = {
         code: cleanCode,
+        visibility: formData.visibility,
         description: formData.description.trim(),
         discountType: formData.discountType,
         discountValue: Number(formData.discountValue),
@@ -375,6 +380,7 @@ export default function CouponsTab() {
                           <span className="font-mono font-bold text-gray-900 bg-gray-100 border border-gray-200 px-2.5 py-1 rounded-lg text-xs tracking-wider">
                             {coupon.code}
                           </span>
+                          <span className="text-xs text-gray-500">{coupon.visibility === 'private' ? 'Private' : 'Public'}</span>
                           <button
                             type="button"
                             onClick={() => handleCopyCode(coupon.code)}
@@ -539,12 +545,20 @@ export default function CouponsTab() {
                   required
                   placeholder="e.g. MEDOX10, WELCOME500"
                   value={formData.code}
+                  disabled={!!editingCoupon}
                   onChange={e => setFormData({ ...formData, code: e.target.value.toUpperCase().replace(/\s+/g, '') })}
                   className="w-full px-3.5 py-2.5 font-mono uppercase font-bold text-sm bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-teal-500 focus:bg-white text-gray-900"
                 />
                 <span className="text-[11px] text-gray-400 mt-1 block">
                   3-20 characters. Uppercase alphanumeric only.
                 </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">Visibility</label>
+                <select value={formData.visibility} onChange={e => setFormData({ ...formData, visibility: e.target.value as 'public' | 'private' })} className="w-full border rounded-xl p-2.5 bg-gray-50">
+                  <option value="private">Private · hidden; enter code manually</option><option value="public">Public · shown at checkout</option>
+                </select>
               </div>
 
               {/* Description */}

@@ -184,14 +184,16 @@ export default function CategoryPage({ params }: { params: Promise<{ category: s
     if (!user) {
       toast('Please sign in to add to cart');
       router.push('/signin');
-      return;
+      return false;
     }
     try {
       await api.post(`/cart/${product.id}`);
       toast.success('Added to Cart!');
       window.dispatchEvent(new Event('cart-updated'));
+      return true;
     } catch (err) {
       toast.error('Failed to add to cart');
+      return false;
     }
   };
 

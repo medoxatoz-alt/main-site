@@ -50,6 +50,7 @@ interface Order {
   courierName?: string;
   invoiceUrl?: string;   // legacy: 30-day link stored on orders created before invoicePath
   invoicePath?: string;  // invoice exists; a short-lived link is fetched on demand
+  fulfillmentStatus?: string;
   refundId?: string;
   refundStatus?: string; // e.g. PENDING / SUCCESS / FAILED
 }
@@ -119,9 +120,7 @@ export default function OrderDetailModal({
   // correctly if clicked via another surface.
   const canAct = viewerRole === 'vendor'
     ? order.vendorId === viewerUid
-    : viewerRole === 'admin'
-      ? isOrderAdminOwned
-      : false;
+    : viewerRole === 'admin';
 
   // Cancelling (which refunds the customer) is also open to any admin, even on
   // a vendor's order: payments land in the platform's account, so support must
@@ -195,6 +194,14 @@ export default function OrderDetailModal({
     } finally {
       setInvoiceLoading(false);
     }
+  };
+
+  const handleRetryFulfillment = async () => {
+    const reviewed = order.fulfillmentStatus === 'needs_review' || order.fulfillmentStatus === 'running';
+    if (reviewed && (viewerRole !== 'admin' || !window.confirm('Confirm you checked Shiprocket and no shipment exists before retrying.'))) return;
+    setIsUpdating(true);
+    try { await api.post('/orders/' + order.id + '/fulfillment/retry', { confirmedNoExistingShipment: reviewed }); toast.success('Shipment created.'); onStatusChange?.(); onClose(); }
+    catch { toast.error('Shipment needs review in Shiprocket.'); onStatusChange?.(); } finally { setIsUpdating(false); }
   };
 
   const handleRetryRefund = async () => {
@@ -480,6 +487,8 @@ export default function OrderDetailModal({
           {/* Action Footer */}
           {(order.status === 'Approved') && (
             <div className="p-4 border-t border-gray-100 bg-gray-50 flex justify-end gap-3 rounded-b-[2rem] sm:rounded-b-2xl">
+              {canAct && (order.fulfillmentStatus === 'pending' || (viewerRole === 'admin' && ['needs_review', 'running'].includes(order.fulfillmentStatus || ''))) && <button disabled={isUpdating} onClick={handleRetryFulfillment} className="border rounded-xl px-4 py-2">Retry shipment</button>}
+              {canAct && <button disabled={isUpdating} onClick={() => setShowDeliveredConfirm(true)} className="border rounded-xl px-4 py-2">Mark delivered</button>}
               {canCancel ? (
                 <button
                   onClick={() => setShowCancelConfirm(true)}

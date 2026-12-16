@@ -66,7 +66,7 @@ export default function MegaMenu() {
   const checkScroll = () => {
     if (scrollContainerRef.current) {
       const { scrollLeft, scrollWidth, clientWidth } = scrollContainerRef.current;
-      setShowLeftScroll(scrollLeft > 6);
+      setShowLeftScroll(scrollLeft > 4);
       setShowRightScroll(Math.ceil(scrollLeft + clientWidth) < scrollWidth - 6);
     }
   };
@@ -170,13 +170,17 @@ export default function MegaMenu() {
     measureNotch();
   }, [pathname, categoriesConfig.mainCategories.length, loading, measureNotch]);
 
-  useEffect(() => {
-    if (activeItemRef.current && scrollContainerRef.current) {
-      activeItemRef.current.scrollIntoView({
-        behavior: 'smooth',
-        inline: 'center',
-        block: 'nearest',
-      });
+  useLayoutEffect(() => {
+    const container = scrollContainerRef.current;
+    const active = activeItemRef.current;
+    if (!container) return;
+    if (pathname === '/' || pathname === '') {
+      container.scrollTo({ left: 0, behavior: 'instant' });
+    } else if (active) {
+      const item = active.getBoundingClientRect();
+      const bounds = container.getBoundingClientRect();
+      const left = container.scrollLeft + item.left - bounds.left - (bounds.width - item.width) / 2;
+      container.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
     }
     checkScroll();
   }, [pathname, categoriesConfig.mainCategories.length]);
@@ -244,7 +248,7 @@ export default function MegaMenu() {
         <span
           data-tab-label
           title={title}
-          className={`mt-1.5 h-[30px] flex items-center justify-center px-2 text-[11.5px] leading-tight whitespace-nowrap truncate max-w-[96px] lg:max-w-[132px] transition-colors ${
+          className={`mt-1.5 h-[30px] lg:h-[34px] flex items-center justify-center px-2 text-center text-[11.5px] leading-tight whitespace-nowrap lg:whitespace-normal lg:break-words lg:w-full transition-colors ${
             active
               ? 'text-gold-primary font-semibold'
               : on
@@ -284,7 +288,7 @@ export default function MegaMenu() {
             <button
               onClick={() => scrollByAmount(-280)}
               aria-label="Scroll left"
-              className="hidden md:flex lg:hidden absolute left-0 top-0 bottom-0 z-20 w-10 items-center justify-start pl-1 bg-gradient-to-r from-nav-bg via-nav-bg to-transparent text-white/60 hover:text-white border-none"
+              className="flex lg:hidden absolute left-0 top-0 bottom-0 z-20 w-8 md:w-10 items-center justify-start pl-1 bg-gradient-to-r from-nav-bg via-nav-bg to-transparent text-white/60 hover:text-white border-none"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -293,14 +297,14 @@ export default function MegaMenu() {
           <div
             ref={scrollContainerRef}
             onScroll={checkScroll}
-            className="overflow-x-auto no-scrollbar scroll-smooth snap-x"
+            className="overflow-x-auto no-scrollbar"
             style={{ WebkitOverflowScrolling: 'touch' }}
           >
             <div ref={trackRef} className="relative inline-flex min-w-full items-stretch">
               <ul className="flex items-stretch w-full gap-1 px-3 md:px-4 lg:justify-between">
                 <li
                   ref={isForYouActive ? activeItemRef : null}
-                  className="shrink-0 snap-start lg:flex-1 lg:min-w-0 flex justify-center"
+                  className="shrink-0 lg:flex-1 lg:min-w-0 flex justify-center"
                   onMouseEnter={() => setHoveredDesktopCat(null)}
                 >
                   {isForYouActive
@@ -325,7 +329,7 @@ export default function MegaMenu() {
                     <li
                       key={mainCat.id}
                       ref={isCurrentPage ? activeItemRef : null}
-                      className="shrink-0 snap-start lg:flex-1 lg:min-w-0 flex justify-center"
+                      className="shrink-0 lg:flex-1 lg:min-w-0 flex justify-center"
                       onMouseEnter={() => handleMouseEnterCat(mainCat.id)}
                     >
                       {renderItem({
@@ -383,7 +387,7 @@ export default function MegaMenu() {
             <button
               onClick={() => scrollByAmount(280)}
               aria-label="Scroll right"
-              className="hidden md:flex lg:hidden absolute right-0 top-0 bottom-0 z-20 w-10 items-center justify-end pr-1 bg-gradient-to-l from-nav-bg via-nav-bg to-transparent text-white/60 hover:text-white border-none"
+              className="flex lg:hidden absolute right-0 top-0 bottom-0 z-20 w-6 md:w-10 items-center justify-end pr-1 bg-gradient-to-l from-nav-bg via-nav-bg to-transparent text-white/60 hover:text-white border-none"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -393,7 +397,7 @@ export default function MegaMenu() {
 
         {/* Slim trust strip seamlessly connected to the active tab pocket */}
         <div className="bg-[#171b22] border-b border-white/[0.06] py-1.5 px-4 text-center">
-          <p className="text-[11px] md:text-[12px] font-medium text-white/80 tracking-wide truncate">
+          <p className="text-[11px] md:text-[12px] font-medium text-white/80 tracking-wide">
             100% Genuine Supplies <span className="mx-1.5 text-gold-primary/60">|</span> Wholesale Prices <span className="mx-1.5 text-gold-primary/60">|</span> Pan-India Delivery
           </p>
         </div>

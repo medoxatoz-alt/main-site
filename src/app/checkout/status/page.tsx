@@ -57,13 +57,13 @@ function AppBridgePage({ cashfreeOrderId }: { cashfreeOrderId: string }) {
       </div>
 
       <h1 className="text-2xl font-semibold text-gray-900 mb-2 tracking-tight">
-        Payment Complete!
+        Return to Medox
       </h1>
 
       {/* Auto-redirect countdown */}
       {!autoFailed && countdown > 0 && (
         <p className="text-gray-500 text-sm mb-6 max-w-xs mx-auto leading-relaxed">
-          Returning you to the app in{' '}
+          Returning to the app in{' '}
           <span className="font-semibold text-gold-primary">{countdown}s</span>…
         </p>
       )}
@@ -113,7 +113,8 @@ function VerificationFlow({ cashfreeOrderId }: { cashfreeOrderId: string }) {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
 
-  const [status, setStatus] = useState<'LOADING' | 'SUCCESS' | 'FAILED'>('LOADING');
+  const [status, setStatus] = useState<'LOADING' | 'SUCCESS' | 'FAILED' | 'PENDING'>('LOADING');
+  const [retry, setRetry] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
@@ -125,31 +126,43 @@ function VerificationFlow({ cashfreeOrderId }: { cashfreeOrderId: string }) {
       return;
     }
 
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wait = (ms: number) => new Promise<void>(resolve => { timer = setTimeout(resolve, ms); });
     const verifyPayment = async () => {
-      try {
-        const { data } = await api.post('/payments/cashfree/verify', {
-          cashfree_order_id: cashfreeOrderId,
-        });
-
-        if (data.success) {
-          setStatus('SUCCESS');
-          api.delete('/cart').catch((err) => console.error('Failed to clear cart:', err));
-        } else {
-          setStatus('FAILED');
-          setErrorMessage(data.message || 'Payment was not completed successfully.');
+      const delays = [2000, 3000, 5000, 8000];
+      for (let attempt = 0; attempt <= delays.length && !controller.signal.aborted; attempt++) {
+        try {
+          const { data } = await api.post('/payments/cashfree/verify', { cashfree_order_id: cashfreeOrderId }, {
+            signal: controller.signal, timeout: 15000,
+          });
+          if (controller.signal.aborted) return;
+          if (data.success) {
+            try { sessionStorage.removeItem('medox_checkout_attempt_' + user.uid); } catch { /* storage unavailable */ }
+            setStatus('SUCCESS'); return;
+          }
+          if (data.status !== 'PENDING') {
+            setErrorMessage(data.message || 'Payment needs review.'); setStatus('PENDING'); return;
+          }
+        } catch (err: any) {
+          if (controller.signal.aborted) return;
+          const detail = err.response?.data;
+          if (detail?.status === 'FAILED') { setErrorMessage(detail.message || 'Payment was unsuccessful.'); setStatus('FAILED'); return; }
+          if (err.response?.status && err.response.status < 500) {
+            setErrorMessage(detail?.message || detail?.error || 'Payment confirmation is temporarily unavailable.');
+            setStatus('PENDING'); return;
+          }
         }
-      } catch (err: any) {
-        setStatus('FAILED');
-        setErrorMessage(
-          err.response?.data?.message ||
-            err.response?.data?.error ||
-            'Verification failed. If money was deducted, it will be refunded automatically.',
-        );
+        if (attempt < delays.length) await wait(delays[attempt]);
+      }
+      if (!controller.signal.aborted) {
+        setErrorMessage('Your payment is still being confirmed. Check again before paying again.');
+        setStatus('PENDING');
       }
     };
-
-    verifyPayment();
-  }, [authLoading, user, cashfreeOrderId, router]);
+    setStatus('LOADING'); setErrorMessage(''); void verifyPayment();
+    return () => { controller.abort(); if (timer) clearTimeout(timer); };
+  }, [authLoading, user, cashfreeOrderId, router, retry]);
 
   if (status === 'LOADING') {
     return (
@@ -159,6 +172,15 @@ function VerificationFlow({ cashfreeOrderId }: { cashfreeOrderId: string }) {
         <p className="text-gray-500">Please wait while we confirm your order with the bank.</p>
       </div>
     );
+  }
+
+  if (status === 'PENDING') {
+    return <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4 px-4 text-center">
+      <h1 className="text-2xl font-semibold">Payment confirmation pending</h1>
+      <p>{errorMessage || 'Check your payment status before paying again.'}</p>
+      <button onClick={() => setRetry(n => n + 1)} className="rounded-xl bg-gold-primary px-5 py-3 font-semibold">Check status again</button>
+      <Link href="/account/orders">View my orders</Link>
+    </div>;
   }
 
   if (status === 'SUCCESS') {
@@ -205,7 +227,7 @@ function VerificationFlow({ cashfreeOrderId }: { cashfreeOrderId: string }) {
       </p>
       <div className="flex flex-col gap-3 w-full max-w-sm mx-auto">
         <button
-          onClick={() => router.back()}
+          onClick={() => { try { sessionStorage.removeItem('medox_checkout_attempt_' + user?.uid); } catch { /* storage unavailable */ } router.back(); }}
           className="w-full py-4 bg-gold-primary hover:bg-gold-hover text-ink font-semibold rounded-2xl shadow-md transition-all active:scale-[0.98] flex items-center justify-center"
         >
           Try Again

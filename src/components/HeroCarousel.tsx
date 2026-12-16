@@ -20,6 +20,15 @@ export function invalidateBannersCache() {
   cachedBanners = null;
 }
 
+function safeBannerLink(value: string | undefined): string | null {
+  if (!value || /[\\\u0000-\u001f]/.test(value)) return null;
+  if (/^\/(?![\/\\])/.test(value)) return value;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
+}
+
 export default function HeroCarousel() {
   const [slides, setSlides] = useState<BannerSlide[]>(() => cachedBanners || []);
   const [loading, setLoading] = useState(() => !cachedBanners);
@@ -149,16 +158,17 @@ export default function HeroCarousel() {
               />
             );
 
-            if (slide.linkUrl) {
-              const isExternal = /^https?:\/\//i.test(slide.linkUrl);
+            const safeLink = safeBannerLink(slide.linkUrl);
+            if (safeLink) {
+              const isExternal = /^https:\/\//i.test(safeLink);
               return (
                 <div key={slide.id} className="w-full shrink-0" inert={slides.indexOf(slide) !== index} aria-hidden={slides.indexOf(slide) !== index}>
                   {isExternal ? (
-                    <a href={slide.linkUrl} target="_blank" rel="noopener noreferrer" className="block w-full">
+                    <a href={safeLink} target="_blank" rel="noopener noreferrer" className="block w-full">
                       {img}
                     </a>
                   ) : (
-                    <Link href={slide.linkUrl} className="block w-full">
+                    <Link href={safeLink} className="block w-full">
                       {img}
                     </Link>
                   )}

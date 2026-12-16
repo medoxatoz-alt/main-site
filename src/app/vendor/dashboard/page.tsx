@@ -11,14 +11,16 @@ import AddProductModal from '@/components/AddProductModal';
 import EditProductModal from '@/components/EditProductModal';
 import ProductsTab from '@/sections/admin/ProductsTab';
 import OrdersTab from '@/sections/admin/OrdersTab';
+import CommissionsTab from '@/sections/admin/CommissionsTab';
 import SkuSearchTab from '@/sections/admin/SkuSearchTab';
 
-type Tab = 'products' | 'orders' | 'sku-search';
+type Tab = 'products' | 'orders' | 'sku-search' | 'commissions';
 
 const TAB_LABELS: Record<Tab, string> = {
   products: 'My Products',
   orders: 'My Orders',
   'sku-search': 'SKU Lookup',
+  commissions: 'My Commissions',
 };
 
 export default function VendorDashboard() {
@@ -80,7 +82,7 @@ export default function VendorDashboard() {
   };
 
   useEffect(() => {
-    if (user?.role === 'vendor' && user?.status === 'approved') fetchData();
+    if (user?.role === 'vendor' && user?.status === 'approved' && activeTab !== 'commissions') fetchData();
   }, [activeTab, user]);
 
   const handleDeleteProduct = async (id: string) => {
@@ -104,6 +106,7 @@ export default function VendorDashboard() {
     { id: 'products', label: 'My Products' },
     { id: 'orders', label: 'My Orders' },
     { id: 'sku-search', label: 'SKU Lookup' },
+    { id: 'commissions', label: 'My Commissions' },
   ];
 
   const activeColor = (id: Tab, color?: string) => {
@@ -191,6 +194,7 @@ export default function VendorDashboard() {
             />
           </>
         )}
+        {activeTab === 'commissions' && <CommissionsTab vendor />}
         {activeTab === 'orders' && (
           <OrdersTab orders={orders} isFetching={isFetching} fetchError={fetchError} viewerUid={user.uid} viewerRole="vendor" onRefresh={fetchData} emptyMessage="No orders yet." />
         )}

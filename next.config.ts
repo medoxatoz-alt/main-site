@@ -14,7 +14,7 @@ function apiOrigin(): string {
 //  - Firebase Auth (identitytoolkit / securetoken) and reCAPTCHA for phone OTP
 //  - dotLottie animations (lottie.host) and its WASM renderer (jsDelivr / unpkg)
 //  - pincode / reverse-geocoding lookups
-const CASHFREE = 'https://sdk.cashfree.com https://api.cashfree.com https://sandbox.cashfree.com';
+const CASHFREE = 'https://sdk.cashfree.com https://api.cashfree.com https://sandbox.cashfree.com https://*.cashfree.com';
 const GOOGLE_AUTH = 'https://www.google.com https://www.gstatic.com https://apis.google.com https://recaptcha.google.com';
 
 const fullPolicy = [
@@ -24,7 +24,7 @@ const fullPolicy = [
   "img-src 'self' data: blob: https:",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
-  `frame-src ${CASHFREE} https://www.google.com https://recaptcha.google.com https://*.firebaseapp.com`,
+  `frame-src 'self' ${CASHFREE} https://www.google.com https://recaptcha.google.com https://*.firebaseapp.com`,
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   `form-action 'self' ${CASHFREE}`,
@@ -79,15 +79,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: 'Content-Security-Policy',
-            value: enforcedPolicy,
-          },
-          {
-            // Full allowlist in report-only mode: violations show in the
-            // browser console without blocking anything. Once a release has
-            // run cleanly through checkout, phone sign-in and the product
-            // pages, rename this header to Content-Security-Policy.
-            key: 'Content-Security-Policy-Report-Only',
-            value: fullPolicy,
+            value: process.env.NODE_ENV === 'production' ? fullPolicy : enforcedPolicy,
           },
         ],
       },

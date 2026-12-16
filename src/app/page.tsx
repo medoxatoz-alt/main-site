@@ -215,14 +215,16 @@ function HomeContent() {
     if (!user) {
       toast('Sign in to add items to your cart');
       router.push('/signin');
-      return;
+      return false;
     }
     try {
       await api.post(`/cart/${product.id}`);
       toast.success('Added to cart');
       window.dispatchEvent(new Event('cart-updated'));
+      return true;
     } catch {
       toast.error('Could not add to cart');
+      return false;
     }
   };
 

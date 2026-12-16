@@ -97,8 +97,10 @@ export default function WishlistPage() {
       await api.post(`/cart/${product.id}`);
       toast.success('Added to cart');
       window.dispatchEvent(new Event('cart-updated'));
+      return true;
     } catch {
       toast.error('Could not add to cart');
+      return false;
     }
   };
 

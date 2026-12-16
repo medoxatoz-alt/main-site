@@ -62,7 +62,7 @@ function getToken(): string | null {
 // Request: attach stored token as Authorization header on every outgoing call.
 api.interceptors.request.use((config) => {
   const token = getToken();
-  if (token) {
+  if (token && !/^\/auth\/(login|register|verify)(?:$|\?)/.test(config.url || '')) {
     config.headers = config.headers ?? {};
     config.headers['Authorization'] = `Bearer ${token}`;
   }
@@ -73,7 +73,9 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error?.response?.status === 401) {
+    // A delayed response from an older session must not erase a newer login.
+    const sent = error?.config?.headers?.Authorization;
+    if (error?.response?.status === 401 && typeof sent === 'string' && sent === `Bearer ${getToken()}`) {
       clearToken();
     }
     return Promise.reject(error);

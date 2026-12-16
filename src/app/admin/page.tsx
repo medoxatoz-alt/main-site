@@ -14,6 +14,7 @@ import AddProductModal from '@/components/AddProductModal';
 import VendorsTab from '@/sections/admin/VendorsTab';
 import ProductsTab from '@/sections/admin/ProductsTab';
 import OrdersTab from '@/sections/admin/OrdersTab';
+import CommissionsTab from '@/sections/admin/CommissionsTab';
 import AnalyticsTab from '@/sections/admin/AnalyticsTab';
 import EditProductModal from '@/components/EditProductModal';
 import SubcategoriesTab from '@/sections/admin/SubcategoriesTab';
@@ -28,7 +29,7 @@ import { productStock, LOW_STOCK } from '@/sections/admin/adminUtils';
 
 type Tab =
   | 'overview' | 'analytics'
-  | 'all-orders' | 'orders' | 'cancelled-orders' | 'payments'
+  | 'all-orders' | 'orders' | 'cancelled-orders' | 'payments' | 'commissions'
   | 'products' | 'vendor-products' | 'inventory' | 'sku-search' | 'subcategories'
   | 'customers' | 'vendors'
   | 'coupons' | 'faqs' | 'banners';
@@ -45,6 +46,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     { id: 'orders', label: 'My store orders', icon: ShoppingBag },
     { id: 'cancelled-orders', label: 'Cancelled & refunds', icon: XCircle },
     { id: 'payments', label: 'Payments', icon: CreditCard },
+    { id: 'commissions', label: 'Commissions', icon: CreditCard },
   ] },
   { title: 'Catalog', items: [
     { id: 'products', label: 'My products', icon: Package },
@@ -69,6 +71,7 @@ const TAB_TITLES: Partial<Record<Tab, { title: string; sub: string }>> = {
   'all-orders': { title: 'All orders', sub: 'Every order across MedoxAtoZ and sellers' },
   orders: { title: 'My store orders', sub: 'Orders for products MedoxAtoZ sells directly' },
   'cancelled-orders': { title: 'Cancelled & refunds', sub: 'Cancelled orders and their refund status' },
+  commissions: { title: 'Commissions', sub: 'Manage vendor rates and manual settlements' },
   payments: { title: 'Payments', sub: 'Paid orders (approved and delivered)' },
   products: { title: 'My products', sub: 'Products MedoxAtoZ sells directly' },
   inventory: { title: 'Inventory', sub: 'Stock levels across the whole catalog' },
@@ -438,6 +441,7 @@ function AdminDashboardContent() {
                 emptyMessage="No payments found."
               />
             )}
+            {activeTab === 'commissions' && <CommissionsTab />}
             {activeTab === 'coupons' && <CouponsTab />}
             {activeTab === 'faqs' && <FaqsTab />}
             {activeTab === 'banners' && <BannersTab />}
