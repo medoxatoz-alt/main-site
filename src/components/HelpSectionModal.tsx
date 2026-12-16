@@ -6,7 +6,6 @@ import {
   X,
   ChevronDown,
   Mail,
-  MessageCircle,
   Phone,
   Package,
   FileCheck2,
@@ -21,6 +20,21 @@ import {
 
 import api from '@/lib/api';
 import Sheet from '@/components/ui/Sheet';
+
+function WhatsAppIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+      <path d="M20.5 11.6a8.5 8.5 0 0 1-12.7 7.4l-4.6 1.2 1.3-4.5a8.5 8.5 0 1 1 16-4.1Z" />
+      <path d="M9 8.3c.3-.3.7-.3.9.1l1 2c.1.3 0 .5-.2.8l-.5.6a7 7 0 0 0 3.1 2.5l.6-.8c.2-.3.5-.4.8-.2l1.8.9c.4.2.4.5.2.9-.4.8-1.1 1.3-2 1.2-2.7-.4-6.1-3.4-6.7-6-.2-.9.4-1.6 1-2Z" />
+    </svg>
+  );
+}
+
+function openWhatsAppInApp(event: React.MouseEvent<HTMLAnchorElement>) {
+  if (!(window as any).ReactNativeWebView) return;
+  event.preventDefault();
+  window.location.href = 'whatsapp://send?phone=919876543210';
+}
 
 interface FaqItem {
   id: string;
@@ -341,11 +355,12 @@ export default function HelpSectionModal() {
         <div className="grid grid-cols-3 gap-2">
           <a
             href="https://wa.me/919876543210"
+            onClick={openWhatsAppInApp}
             target="_blank"
             rel="noopener noreferrer"
             className="pressable h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[13.5px] font-medium flex items-center justify-center gap-1.5"
           >
-            <MessageCircle className="w-4 h-4" /> WhatsApp
+            <WhatsAppIcon /> WhatsApp
           </a>
           <a
             href="tel:+919876543210"
