@@ -248,6 +248,10 @@ function CheckoutStatusContent() {
   const searchParams = useSearchParams();
   const cashfreeOrderId = searchParams.get('cashfree_order_id');
   const isApp = searchParams.get('app') === '1';
+  const [inWebView, setInWebView] = useState<boolean | null>(null);
+  useEffect(() => {
+    setInWebView(Boolean((window as any).ReactNativeWebView) || navigator.userAgent.includes('MedoxApp/'));
+  }, []);
 
   if (!cashfreeOrderId) {
     return (
@@ -263,7 +267,10 @@ function CheckoutStatusContent() {
   }
 
   // App-originated payment: show bridge page (don't verify — no auth cookies here)
-  if (isApp) {
+  if (isApp && inWebView === null) {
+    return <div role="status" className="p-12 text-center">Checking payment status…</div>;
+  }
+  if (isApp && !inWebView) {
     return <AppBridgePage cashfreeOrderId={cashfreeOrderId} />;
   }
 
