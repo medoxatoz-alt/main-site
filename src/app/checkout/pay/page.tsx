@@ -32,6 +32,9 @@ type PaymentUIState =
   | 'AWAITING_PAYMENT'
   | 'VERIFYING'
   | 'PENDING'
+  | 'FULFILLMENT_PENDING'
+  | 'REFUND_PENDING'
+  | 'REFUNDED'
   | 'SUCCESS'
   | 'CANCELLED'
   | 'FAILED'
@@ -66,6 +69,21 @@ const STATE_COPY: Record<
     title: 'Payment pending',
     subtitle: 'Confirmation is still being processed. Please do not pay again.',
     badge: 'Pending',
+  },
+  FULFILLMENT_PENDING: {
+    title: 'Payment received',
+    subtitle: 'Payment received. Your order is being processed.',
+    badge: 'Order processing',
+  },
+  REFUND_PENDING: {
+    title: 'Refund processing',
+    subtitle: 'Unable to fulfill order — refund initiated and awaiting confirmation.',
+    badge: 'Refund initiated',
+  },
+  REFUNDED: {
+    title: 'Refund completed',
+    subtitle: 'Unable to fulfill order — your payment has been refunded in full.',
+    badge: 'Refunded',
   },
   SUCCESS: {
     title: 'Payment successful',
@@ -160,6 +178,12 @@ function PayContent() {
       }
       if (detail?.status === 'FAILED') {
         setUiState(String(detail?.message || '').toLowerCase().includes('expired') ? 'EXPIRED' : 'FAILED');
+      } else if (detail?.status === 'REFUND_PENDING') {
+        setUiState('REFUND_PENDING');
+      } else if (detail?.status === 'REFUNDED') {
+        setUiState('REFUNDED');
+      } else if (detail?.status === 'FULFILLMENT_PENDING') {
+        setUiState('FULFILLMENT_PENDING');
       } else if (status === 400) {
         setUiState('EXPIRED');
       } else {
