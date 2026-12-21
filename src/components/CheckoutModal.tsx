@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import api from '@/lib/api';
+import { isEmbeddedWebView, logCheckoutDiagnostic } from '@/lib/nativeCheckoutBridge';
 import toast from 'react-hot-toast';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
@@ -303,7 +304,9 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
           checkoutAttempt.current = saved?.fingerprint === fingerprint && typeof saved.id === 'string' ? saved : { fingerprint, id: checkoutRequestUuid() };
           try { sessionStorage.setItem(storageKey, JSON.stringify(checkoutAttempt.current)); } catch { /* memory fallback */ }
         }
+        logCheckoutDiagnostic('PAYMENT_REQUEST_STARTED');
         const { data } = await api.post('/payments/cashfree/create-order', { ...payload, checkoutRequestId: checkoutAttempt.current.id });
+        logCheckoutDiagnostic('PAYMENT_SESSION_CREATED', { env: data.environment || 'SANDBOX' });
 
         if (Math.abs(Number(data.finalAmount) - totalAmount) > 0.01 && !window.confirm('The confirmed checkout total is ₹' + Number(data.finalAmount).toLocaleString('en-IN') + '. Continue to payment?')) {
           submittingRef.current = false; setPlacingOrder(false); return;
@@ -314,7 +317,8 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
 
         // Load a recoverable website payment screen before requesting a native
         // handoff. Older installed apps may ignore open-checkout messages.
-        if ((window as any).ReactNativeWebView || window.navigator.userAgent.includes('MedoxApp/')) {
+        if (isEmbeddedWebView()) {
+          logCheckoutDiagnostic('NATIVE_APP_DETECTED');
           const payUrl = `/checkout/pay?session=${encodeURIComponent(data.payment_session_id)}&mode=${data.environment === 'PRODUCTION' ? 'production' : 'sandbox'}&order=${encodeURIComponent(data.cashfree_order_id)}`;
           window.location.assign(payUrl);
           return;
