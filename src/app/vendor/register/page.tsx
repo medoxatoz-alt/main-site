@@ -29,7 +29,12 @@ export default function VendorRegister() {
     
     setLoading(true);
     try {
-      await api.post('/vendors/register', formData);
+      await api.post('/vendors/register', {
+        storeName: formData.storeName.trim(),
+        phone: formData.phone.trim(),
+        gst: formData.gstNumber.trim(),
+        address: formData.address.trim() ? { street: formData.address.trim() } : {},
+      });
       await refreshUser();
       toast.success('Registration submitted successfully! Please wait for admin approval.');
       router.push('/');

@@ -148,7 +148,7 @@ function PayContent() {
 
   const statusUrl =
     order && /^[A-Za-z0-9_-]{1,64}$/.test(order)
-      ? `/checkout/status?cashfree_order_id=${encodeURIComponent(order)}${inApp ? '' : '&app=1'}`
+      ? `/checkout/status?cashfree_order_id=${encodeURIComponent(order)}`
       : null;
 
   const verifyOrderStatus = useCallback(async () => {

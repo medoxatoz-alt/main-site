@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState, useRef, ReactNode } from 'react';
-import api, { saveToken, clearToken } from '../lib/api';
+import api, { saveToken, clearToken, invalidateCategoriesCache, invalidateProductsCache } from '../lib/api';
 import toast from 'react-hot-toast';
 
 export interface User {
@@ -27,8 +27,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const refreshSequence = useRef(0);
   const lastRefresh = useRef(0);
+  const loggingOut = useRef(false);
 
   const fetchUser = async () => {
+    if (loggingOut.current) return;
     const sequence = ++refreshSequence.current;
     lastRefresh.current = Date.now();
     try {
@@ -81,6 +83,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
+    loggingOut.current = true;
+    ++refreshSequence.current;
+    setUser(null);
+    invalidateCategoriesCache();
+    invalidateProductsCache();
     try {
       await api.post('/auth/logout');
     } catch (err) {
@@ -88,9 +95,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         toast.error('Signed out on this device. Server session revocation could not be confirmed.');
       }
     } finally {
-      ++refreshSequence.current;
-      setUser(null);
       clearToken();
+      loggingOut.current = false;
     }
   };
 

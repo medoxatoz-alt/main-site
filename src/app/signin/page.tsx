@@ -85,7 +85,7 @@ function SignInContent() {
 
   const completeLoginWithBackend = async (idToken: string, name?: string) => {
     try {
-      const res = await api.post('/auth/verify', { idToken, name, isSignup: true });
+      const res = await api.post('/auth/verify', { idToken, name, isSignup: false });
       if (res.data.token) saveToken(res.data.token);
       await refreshUser();
       await signOut(auth); // Clear local firebase state, rely on HTTP cookie

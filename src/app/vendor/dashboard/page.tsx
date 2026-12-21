@@ -145,7 +145,7 @@ export default function VendorDashboard() {
           {sidebarLinks.map(({ id, label, color }) => (
             <div
               key={id}
-              onClick={() => { setActiveTab(id); setIsFetching(true); }}
+              onClick={() => { setActiveTab(id); setIsFetching(id !== 'commissions'); }}
               className={`px-6 py-3.5 cursor-pointer transition-all duration-200 text-sm font-semibold flex items-center gap-3 border-l-4 ${activeColor(id, color)}`}
             >
               {label}

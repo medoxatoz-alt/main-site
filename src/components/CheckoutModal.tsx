@@ -268,6 +268,11 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
       return;
     }
 
+    if (shipping.phone.replace(/\D/g, '').length !== 10) {
+      toast.error('Please enter a valid 10-digit phone number.');
+      return;
+    }
+
     if (!/^\d{6}$/.test(shipping.pincode.trim())) {
       toast.error('Please enter a valid 6-digit Pincode.');
       return;
@@ -595,7 +600,6 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
                 <button
                   type="submit"
                   form="checkoutForm"
-                  onClick={handlePlaceOrder}
                   disabled={placingOrder || !shipping.address || !!checkoutLoadError || validatingCoupon || !cartItems.length}
                   className="w-full py-4 bg-gold-primary hover:bg-gold-hover text-text-main font-bold rounded-xl shadow-md transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2"
                 >
@@ -847,7 +851,6 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
                  <button
                    type="submit"
                    form="checkoutForm"
-                   onClick={handlePlaceOrder}
                    disabled={placingOrder || !shipping.address || !!checkoutLoadError || validatingCoupon || !cartItems.length}
                    className="w-full py-4 bg-gold-primary hover:bg-gold-hover text-text-main font-bold rounded-xl transition-all shadow-md active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2"
                  >
@@ -919,7 +922,18 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
                   
                   <button
                     type="button"
-                    onClick={() => setUseNewAddress(true)}
+                    onClick={() => {
+                      setShipping(prev => ({
+                        fullName: prev.fullName || '',
+                        email: prev.email || '',
+                        phone: prev.phone || '',
+                        address: '',
+                        city: '',
+                        state: '',
+                        pincode: '',
+                      }));
+                      setUseNewAddress(true);
+                    }}
                     className="mt-4 flex items-center justify-center gap-2 w-full py-3.5 bg-white border-2 border-dashed border-gray-300 text-gold-ink hover:text-ink font-bold rounded-xl transition-all cursor-pointer shadow-sm"
                   >
                     <Plus className="w-5 h-5" /> Add New Address

@@ -73,9 +73,11 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // A delayed response from an older session must not erase a newer login.
+    // A delayed response from an older session must not erase a newer login,
+    // while a cookie-only 401 still clears the stale session marker cookie.
     const sent = error?.config?.headers?.Authorization;
-    if (error?.response?.status === 401 && typeof sent === 'string' && sent === `Bearer ${getToken()}`) {
+    const current = getToken();
+    if (error?.response?.status === 401 && ((typeof sent === 'string' && sent === `Bearer ${current}`) || (!sent && !current))) {
       clearToken();
     }
     return Promise.reject(error);
@@ -93,6 +95,11 @@ let categoriesCache: any | null = null;
 let categoriesPromise: Promise<any> | null = null;
 
 export const peekCategories = (): any | null => categoriesCache;
+
+export function invalidateCategoriesCache() {
+  categoriesCache = null;
+  categoriesPromise = null;
+}
 
 export function getCategoriesCached(): Promise<any> {
   if (categoriesCache) return Promise.resolve(categoriesCache);
@@ -126,6 +133,12 @@ export function peekProducts(): any[] | null {
 
 export function peekProduct(id: string): any | null {
   return productsCache?.find((p) => p.id === id) ?? null;
+}
+
+export function invalidateProductsCache() {
+  productsCache = null;
+  productsPromise = null;
+  productsFetchedAt = 0;
 }
 
 export function getProductsCached(): Promise<any[]> {

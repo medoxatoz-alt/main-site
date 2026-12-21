@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, AlertTriangle, AlertCircle, CheckCircle, Info } from 'lucide-react';
 
 interface ConfirmActionModalProps {
@@ -89,20 +89,27 @@ export default function ConfirmActionModal({
   const t = THEMES[variant] || THEMES.danger;
   const Icon = t.Icon;
 
-  const isConfirmed = confirmInput.trim().toUpperCase() === confirmWord.toUpperCase();
+  const isConfirmed = !confirmWord || confirmInput.trim().toUpperCase() === confirmWord.toUpperCase();
 
-  const handleAnywayAction = () => {
-    onConfirm();
-  };
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isLoading) onCancel();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isLoading, onCancel]);
 
   const handleWordConfirmAction = () => {
-    if (isConfirmed) onConfirm();
+    if (isConfirmed && !isLoading) onConfirm();
   };
 
-  const anywayLabel = actionButtonLabelAnyway || `${actionButtonLabel} Anyway`;
-
   return (
-    <div className="fixed inset-0 z-[3000] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-action-title"
+      className="fixed inset-0 z-[3000] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4"
+    >
       <div className="bg-white rounded-t-[2rem] sm:rounded-2xl shadow-2xl w-full sm:max-w-md max-h-[92vh] sm:max-h-[85vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-0 sm:zoom-in-95 sm:fade-in duration-300 pb-safe">
         {/* Mobile Drag Indicator Pill */}
         <div className="w-full flex justify-center pt-3 pb-1 bg-gray-50/80 sm:hidden flex-shrink-0 rounded-t-[2rem]">
@@ -115,10 +122,10 @@ export default function ConfirmActionModal({
             <Icon className={`w-5 h-5 ${t.iconColor}`} />
           </div>
           <div>
-            <h2 className={`text-base font-semibold ${t.textDark}`}>{title}</h2>
+            <h2 id="confirm-action-title" className={`text-base font-semibold ${t.textDark}`}>{title}</h2>
             {description && <p className={`text-xs ${t.textLight} mt-0.5`}>{description}</p>}
           </div>
-          <button onClick={onCancel} className={`ml-auto p-1 text-gray-400 hover:text-gray-600 active:scale-90 transition-all cursor-pointer`}>
+          <button onClick={onCancel} aria-label="Close confirmation dialog" className={`ml-auto p-1 text-gray-400 hover:text-gray-600 active:scale-90 transition-all cursor-pointer`}>
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -136,23 +143,28 @@ export default function ConfirmActionModal({
             )}
           </div>
 
-          <p className="text-sm text-gray-600">
-            To confirm, type <span className="font-semibold text-gray-900 bg-gray-100 px-1.5 py-0.5 rounded font-mono">{confirmWord}</span> below, or click the confirmation button.
-          </p>
+          {confirmWord && (
+            <>
+              <p className="text-sm text-gray-600">
+                To confirm, type <span className="font-semibold text-gray-900 bg-gray-100 px-1.5 py-0.5 rounded font-mono">{confirmWord}</span> below:
+              </p>
 
-          <input
-            type="text"
-            value={confirmInput}
-            onChange={e => setConfirmInput(e.target.value)}
-            placeholder={`Type ${confirmWord} to proceed...`}
-            className={`w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl text-sm font-mono outline-none transition-all ${t.inputFocus}`}
-            onKeyDown={e => { if (e.key === 'Enter') handleWordConfirmAction(); }}
-          />
+              <input
+                type="text"
+                value={confirmInput}
+                onChange={e => setConfirmInput(e.target.value)}
+                placeholder={`Type ${confirmWord} to proceed...`}
+                className={`w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl text-sm font-mono outline-none transition-all ${t.inputFocus}`}
+                onKeyDown={e => { if (e.key === 'Enter') handleWordConfirmAction(); }}
+              />
+            </>
+          )}
         </div>
 
         {/* Footer */}
         <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex gap-3">
           <button
+            type="button"
             onClick={onCancel}
             disabled={isLoading}
             className="flex-1 py-2.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold rounded-xl transition-all active:scale-95 duration-100 text-sm cursor-pointer disabled:opacity-50"
@@ -160,24 +172,15 @@ export default function ConfirmActionModal({
             Cancel
           </button>
 
-          {isConfirmed ? (
-            <button
-              onClick={handleWordConfirmAction}
-              disabled={isLoading}
-              className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition-all active:scale-95 duration-100 text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              <CheckCircle className="w-4 h-4" />
-              {isLoading ? 'Processing...' : actionButtonLabel}
-            </button>
-          ) : (
-            <button
-              onClick={handleAnywayAction}
-              disabled={isLoading}
-              className={`flex-1 py-2.5 ${t.btnBg} text-white font-bold rounded-xl transition-all active:scale-95 duration-100 text-sm cursor-pointer disabled:opacity-50`}
-            >
-              {isLoading ? 'Processing...' : anywayLabel}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleWordConfirmAction}
+            disabled={isLoading || !isConfirmed}
+            className={`flex-1 py-2.5 ${isConfirmed ? t.btnBg : 'bg-gray-300'} text-white font-bold rounded-xl transition-all active:scale-95 duration-100 text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}
+          >
+            <CheckCircle className="w-4 h-4" />
+            {isLoading ? 'Processing...' : (actionButtonLabel || actionButtonLabelAnyway)}
+          </button>
         </div>
       </div>
     </div>

@@ -199,7 +199,7 @@ export default function Account() {
   const fetchSeq = useRef(0);
   const fetchData = async () => {
     if (!user) {
-      setLoading(false);
+      if (!authLoading) setLoading(false);
       return;
     }
     const seq = ++fetchSeq.current; // ignore responses from older requests

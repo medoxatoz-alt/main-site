@@ -60,7 +60,7 @@ export default function BannersTab() {
     formData.append('image', file);
     try {
       setUploading(true);
-      const res = await api.post('/upload', formData, {
+      const res = await api.post('/upload/image', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       if (res.data?.url) {

@@ -181,6 +181,12 @@ export default function CouponsTab() {
       return;
     }
 
+    const startMs = Date.parse(formData.startDate);
+    const endMs = Date.parse(`${formData.endDate}T23:59:59.999Z`);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs > endMs) {
+      toast.error('Enter valid dates with the start date on or before the end date.');
+      return;
+    }
     setSaving(true);
     try {
       const payload = {

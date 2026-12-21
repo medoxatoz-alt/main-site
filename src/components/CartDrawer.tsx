@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -87,14 +87,23 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
       )).filter((id: string) => !productDetails[id]);
 
       if (missingProductIds.length > 0) {
-        const productPromises = missingProductIds.map((id: string) => 
+        const productPromises = missingProductIds.map((id: string) =>
           api.get(`/products/${id}`).catch(async err => {
             console.error(`Failed to fetch product ${id}`, err);
-            try {
-              await api.delete(`/cart/${id}`);
+            const status = err?.response?.status;
+            // Only auto-remove items that are definitively gone or unavailable (404 / 403).
+            if (status === 404 || status === 403) {
+              const matchingItems = items.filter((i: CartItem) => i.productId === id);
+              for (const item of matchingItems) {
+                const qs = item.variantId ? `?variantId=${encodeURIComponent(item.variantId)}` : '';
+                try {
+                  await api.delete(`/cart/${id}${qs}`);
+                } catch (delErr) {
+                  console.error(`Failed to auto-remove unavailable product ${id}`, delErr);
+                }
+              }
               setCartItems(prev => prev.filter(i => i.productId !== id));
-            } catch (delErr) {
-              console.error(`Failed to auto-remove unavailable product ${id}`, delErr);
+              window.dispatchEvent(new Event('cart-updated'));
             }
             return null;
           })
@@ -117,7 +126,12 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
   };
 
   useEffect(() => {
-    if (isOpen && user) {
+    if (!user) {
+      setCartItems([]);
+      setProductDetails({});
+      return;
+    }
+    if (isOpen) {
       fetchCartAndProducts();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps

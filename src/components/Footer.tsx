@@ -30,9 +30,8 @@ export default function Footer() {
           <h3 className="text-[13px] font-semibold text-white mb-4">Shop</h3>
           <ul className="space-y-2.5">
             {[
- 
-              { label: 'Shopping Cart', href: '/cart' },
-              { label: 'Secure Checkout', href: '/checkout' },
+              { label: 'All Products', href: '/#all-products' },
+              { label: 'Track Orders', href: '/account/orders' },
               { label: 'Download App', href: '/download' },
             ].map(({ label, href }) => (
               <li key={href}>

@@ -28,19 +28,18 @@ function AppBridgePage({ cashfreeOrderId }: { cashfreeOrderId: string }) {
 
   // Auto-redirect on mount with a short countdown so user sees the success state
   useEffect(() => {
+    let remaining = 2;
+    let failureTimer: ReturnType<typeof setTimeout> | undefined;
     const interval = setInterval(() => {
-      setCountdown((c) => {
-        if (c <= 1) {
-          clearInterval(interval);
-          triggerAppReturn();
-          // If still here after 2s, auto-close failed → show manual button
-          setTimeout(() => setAutoFailed(true), 2000);
-          return 0;
-        }
-        return c - 1;
-      });
+      remaining -= 1;
+      setCountdown(remaining);
+      if (remaining <= 0) {
+        clearInterval(interval);
+        triggerAppReturn();
+        failureTimer = setTimeout(() => setAutoFailed(true), 2000);
+      }
     }, 1000);
-    return () => clearInterval(interval);
+    return () => { clearInterval(interval); if (failureTimer) clearTimeout(failureTimer); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

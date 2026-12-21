@@ -90,7 +90,9 @@ export default function DownloadAppPage() {
                 </p>
 
                 {/* State: If Already in App vs External Browser */}
-                {isMounted && isInApp ? (
+                {!isMounted ? (
+                  <div className="h-24 max-w-md rounded-2xl bg-white/5 border border-white/10 animate-pulse" />
+                ) : isInApp ? (
                   <div className="inline-flex flex-col sm:flex-row items-center gap-4 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 p-5 rounded-2xl max-w-md mx-auto lg:mx-0 shadow-lg">
                     <div className="w-12 h-12 rounded-full bg-emerald-500/20 flex items-center justify-center shrink-0">
                       <CheckCircle2 className="w-7 h-7 text-emerald-400" />
@@ -213,7 +215,7 @@ export default function DownloadAppPage() {
         </section>
 
         {/* ─── Bottom CTA Banner ─── */}
-        {!isInApp && (
+        {isMounted && !isInApp && (
           <section className="max-w-4xl mx-auto px-6 pb-12">
             <div className="bg-gradient-to-br from-nav-bg to-nav-bg border border-gold-primary/30 rounded-3xl p-8 sm:p-10 text-center text-white relative overflow-hidden shadow-xl">
               <div className="relative z-10 max-w-xl mx-auto">
