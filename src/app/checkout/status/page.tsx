@@ -114,6 +114,7 @@ function VerificationFlow({ cashfreeOrderId }: { cashfreeOrderId: string }) {
   const { user, loading: authLoading } = useAuth();
 
   const [status, setStatus] = useState<'LOADING' | 'SUCCESS' | 'FAILED' | 'PENDING'>('LOADING');
+  const [statusTitle, setStatusTitle] = useState('');
   const [retry, setRetry] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -139,16 +140,20 @@ function VerificationFlow({ cashfreeOrderId }: { cashfreeOrderId: string }) {
           if (controller.signal.aborted) return;
           if (data.success) {
             try { sessionStorage.removeItem('medox_checkout_attempt_' + user.uid); } catch { /* storage unavailable */ }
+            window.dispatchEvent(new Event('cart-updated'));
             setStatus('SUCCESS'); return;
           }
           if (data.status !== 'PENDING') {
-            setErrorMessage(data.message || 'Payment needs review.'); setStatus('PENDING'); return;
+            setStatusTitle(data.title || (data.status === 'FULFILLMENT_PENDING' ? 'Payment received' : ''));
+            setErrorMessage(data.message || "Payment received. We're confirming your order.");
+            setStatus('PENDING'); return;
           }
         } catch (err: any) {
           if (controller.signal.aborted) return;
           const detail = err.response?.data;
           if (detail?.status === 'FAILED') { setErrorMessage(detail.message || 'Payment was unsuccessful.'); setStatus('FAILED'); return; }
           if (err.response?.status && err.response.status < 500) {
+            setStatusTitle(detail?.title || '');
             setErrorMessage(detail?.message || detail?.error || 'Payment confirmation is temporarily unavailable.');
             setStatus('PENDING'); return;
           }
@@ -176,7 +181,7 @@ function VerificationFlow({ cashfreeOrderId }: { cashfreeOrderId: string }) {
 
   if (status === 'PENDING') {
     return <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4 px-4 text-center">
-      <h1 className="text-2xl font-semibold">Payment confirmation pending</h1>
+      <h1 className="text-2xl font-semibold">{statusTitle || 'Payment confirmation pending'}</h1>
       <p>{errorMessage || 'Check your payment status before paying again.'}</p>
       <button onClick={() => setRetry(n => n + 1)} className="rounded-xl bg-gold-primary px-5 py-3 font-semibold">Check status again</button>
       <Link href="/account/orders">View my orders</Link>

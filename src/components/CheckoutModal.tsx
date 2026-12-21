@@ -315,12 +315,12 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
           logCheckoutDiagnostic('NATIVE_APP_DETECTED');
           if (data.pay_url) {
             const payUrl = `/checkout/pay?pay_url=${encodeURIComponent(data.pay_url)}&order=${encodeURIComponent(data.cashfree_order_id)}&amount=${encodeURIComponent(String(data.finalAmount ?? totalAmount))}`;
-            window.location.assign(payUrl);
+            router.replace(payUrl);
             return;
           }
           if (data.payment_session_id) {
             const payUrl = `/checkout/pay?session=${encodeURIComponent(data.payment_session_id)}&mode=${data.environment === 'PRODUCTION' ? 'production' : 'sandbox'}&order=${encodeURIComponent(data.cashfree_order_id)}&amount=${encodeURIComponent(String(data.finalAmount ?? totalAmount))}`;
-            window.location.assign(payUrl);
+            router.replace(payUrl);
             return;
           }
         }

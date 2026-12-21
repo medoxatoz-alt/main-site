@@ -72,8 +72,8 @@ const STATE_COPY: Record<
   },
   FULFILLMENT_PENDING: {
     title: 'Payment received',
-    subtitle: 'Payment received. Your order is being processed.',
-    badge: 'Order processing',
+    subtitle: "Payment received. We're confirming your order.",
+    badge: 'Confirming order',
   },
   REFUND_PENDING: {
     title: 'Refund processing',
@@ -138,6 +138,8 @@ function PayContent() {
   const [uiState, setUiState] = useState<PaymentUIState>('PREPARING');
   const [inApp, setInApp] = useState<boolean | null>(null);
   const [gateway, setGateway] = useState<Gateway | null>(null);
+  const [showRecoveryAction, setShowRecoveryAction] = useState(false);
+  const [confirmedOrderIds, setConfirmedOrderIds] = useState<string[]>([]);
 
   const handoffDispatched = useRef(false);
   const checkoutBusy = useRef(false);
@@ -163,7 +165,11 @@ function PayContent() {
         if (user?.uid) {
           try { sessionStorage.removeItem('medox_checkout_attempt_' + user.uid); } catch { /* storage unavailable */ }
         }
+        if (Array.isArray(data.orderIds)) setConfirmedOrderIds(data.orderIds);
+        window.dispatchEvent(new Event('cart-updated'));
         setUiState('SUCCESS');
+      } else if (data?.status === 'FULFILLMENT_PENDING') {
+        setUiState('FULFILLMENT_PENDING');
       } else if (data?.status === 'FAILED') {
         setUiState('FAILED');
       } else {
@@ -202,6 +208,7 @@ function PayContent() {
     if (signal?.aborted) return;
 
     if (!available) {
+      setShowRecoveryAction(true);
       setUiState('AWAITING_PAYMENT');
       return;
     }
@@ -216,6 +223,8 @@ function PayContent() {
     if (dispatched) {
       handoffDispatched.current = true;
       logCheckoutDiagnostic('CHECKOUT_MESSAGE_DISPATCHED');
+    } else {
+      setShowRecoveryAction(true);
     }
     setUiState('AWAITING_PAYMENT');
   }, [valid, validPayUrl, payUrlParam, validLink, linkUrl, order]);
@@ -234,11 +243,18 @@ function PayContent() {
     };
   }, []);
 
+  // Reveal manual reopen control quietly after 4s of waiting
+  useEffect(() => {
+    if (uiState !== 'AWAITING_PAYMENT' || showRecoveryAction) return;
+    const t = setTimeout(() => setShowRecoveryAction(true), 4000);
+    return () => clearTimeout(t);
+  }, [uiState, showRecoveryAction]);
+
   // Automatically check status when returning to the app/tab after handoff
   useEffect(() => {
     if (!inApp || !order) return;
     const onReturn = () => {
-      if (document.visibilityState === 'visible' && handoffDispatched.current) {
+      if (document.visibilityState === 'visible' && handoffDispatched.current && uiState !== 'SUCCESS') {
         void verifyOrderStatus();
       }
     };
@@ -248,7 +264,7 @@ function PayContent() {
       document.removeEventListener('visibilitychange', onReturn);
       window.removeEventListener('focus', onReturn);
     };
-  }, [inApp, order, verifyOrderStatus]);
+  }, [inApp, order, uiState, verifyOrderStatus]);
 
   // Initial environment detection & handoff
   useEffect(() => {
@@ -416,11 +432,15 @@ function PayContent() {
 
           <div className={`${formattedAmount ? 'pt-3.5' : ''} flex items-center justify-between text-[12.5px]`}>
             <span className="inline-flex items-center gap-1.5 font-medium text-gold-ink">
-              <span className="w-2 h-2 rounded-full bg-gold-primary" />
+              <span className={`w-2 h-2 rounded-full ${uiState === 'SUCCESS' ? 'bg-emerald-500' : 'bg-gold-primary'}`} />
               {copy.badge}
             </span>
             <span className="text-text-muted">
-              {order ? `Ref: ${order.slice(-8)}` : 'Secure session'}
+              {confirmedOrderIds.length > 0
+                ? `Orders: ${confirmedOrderIds.length}`
+                : order
+                  ? `Ref: ${order.slice(-8)}`
+                  : 'Secure session'}
             </span>
           </div>
         </section>
@@ -450,12 +470,20 @@ function PayContent() {
         {/* Context-Aware Actions */}
         <div className="mt-7 space-y-3">
           {uiState === 'SUCCESS' ? (
-            <Link
-              href="/account/orders"
-              className="w-full h-12 rounded-2xl bg-gold-primary hover:bg-gold-hover text-ink font-semibold text-[15px] flex items-center justify-center transition-colors"
-            >
-              View my orders
-            </Link>
+            <>
+              <Link
+                href="/account/orders"
+                className="w-full h-12 rounded-2xl bg-gold-primary hover:bg-gold-hover text-ink font-semibold text-[15px] flex items-center justify-center transition-colors"
+              >
+                Track order
+              </Link>
+              <Link
+                href="/"
+                className="w-full h-11 rounded-2xl border border-line bg-white hover:bg-gray-50 text-ink font-medium text-[14px] flex items-center justify-center transition-colors"
+              >
+                Continue shopping
+              </Link>
+            </>
           ) : isTerminalError ? (
             <Link
               href="/"
@@ -464,18 +492,20 @@ function PayContent() {
               Return to checkout
             </Link>
           ) : inApp ? (
-            <button
-              type="button"
-              onClick={() => {
-                handoffDispatched.current = false;
-                void attemptNativeHandoff();
-              }}
-              disabled={uiState === 'OPENING' || uiState === 'VERIFYING'}
-              className="w-full h-12 rounded-2xl bg-gold-primary hover:bg-gold-hover disabled:opacity-60 text-ink font-semibold text-[15px] flex items-center justify-center gap-1.5 transition-colors"
-            >
-              <span>Continue to payment</span>
-              <ArrowUpRight className="w-4 h-4" />
-            </button>
+            showRecoveryAction && (
+              <button
+                type="button"
+                onClick={() => {
+                  handoffDispatched.current = false;
+                  void attemptNativeHandoff();
+                }}
+                disabled={uiState === 'OPENING' || uiState === 'VERIFYING'}
+                className="w-full h-12 rounded-2xl bg-gold-primary hover:bg-gold-hover disabled:opacity-60 text-ink font-semibold text-[15px] flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <span>Continue to payment</span>
+                <ArrowUpRight className="w-4 h-4" />
+              </button>
+            )
           ) : gateway ? (
             <button
               type="button"
