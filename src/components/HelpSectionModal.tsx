@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useState, useEffect, useMemo } from 'react';
 import {
@@ -30,10 +30,14 @@ function WhatsAppIcon() {
   );
 }
 
+const SUPPORT_PHONE_DIGITS = '917997015525';
+const SUPPORT_PHONE_DISPLAY = '+91 79970 15525';
+const SUPPORT_EMAIL = 'support@medoxatoz.com';
+
 function openWhatsAppInApp(event: React.MouseEvent<HTMLAnchorElement>) {
   if (!(window as any).ReactNativeWebView) return;
   event.preventDefault();
-  window.location.href = 'whatsapp://send?phone=919876543210';
+  window.location.href = `whatsapp://send?phone=${SUPPORT_PHONE_DIGITS}`;
 }
 
 interface FaqItem {
@@ -319,14 +323,19 @@ export default function HelpSectionModal() {
                 return (
                   <div key={faq.id} className="bg-white">
                     <button
+                      type="button"
                       onClick={() => setOpenIdx(isExpanded ? null : faq.id)}
                       aria-expanded={isExpanded}
-                      className="w-full flex items-center gap-3 px-4 py-3.5 text-left border-none bg-transparent hover:bg-gray-50 active:bg-gray-100 transition-colors"
+                      className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left border-none bg-transparent hover:bg-gray-50/80 active:bg-gray-100 transition-colors cursor-pointer"
                     >
-                      <Icon className="w-[18px] h-[18px] text-gray-400 shrink-0" />
+                      <span className={`w-9 h-9 rounded-xl grid place-items-center shrink-0 ${faq.iconColor}`}>
+                        <Icon className="w-[18px] h-[18px]" />
+                      </span>
                       <span className="flex-1 min-w-0">
-                        <span className="block text-[14.5px] font-medium text-ink leading-snug">{faq.q}</span>
-                        <span className="block text-[12px] text-text-muted mt-0.5">{faq.category}</span>
+                        <span className="block text-[14.5px] font-semibold text-ink leading-snug">{faq.q}</span>
+                        <span className={`inline-block text-[11px] font-medium px-2 py-0.5 rounded-full mt-1 ${faq.badgeBg}`}>
+                          {faq.category}
+                        </span>
                       </span>
                       <ChevronDown
                         className={`w-4 h-4 text-gray-400 shrink-0 transition-transform duration-300 ease-[var(--ease-out-expo)] ${isExpanded ? 'rotate-180' : ''}`}
@@ -338,7 +347,7 @@ export default function HelpSectionModal() {
                       }`}
                     >
                       <div className="overflow-hidden">
-                        <p className="px-4 pb-4 pl-[46px] text-[14px] text-gray-600 leading-relaxed">{faq.a}</p>
+                        <p className="px-4 pb-4 pl-[66px] text-[13.5px] text-gray-600 leading-relaxed">{faq.a}</p>
                       </div>
                     </div>
                   </div>
@@ -350,29 +359,32 @@ export default function HelpSectionModal() {
       </div>
 
       {/* Contact */}
-      <div className="shrink-0 border-t border-line px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] bg-white">
-        <p className="text-[12.5px] text-text-muted mb-2.5">Still need help? Contact us</p>
-        <div className="grid grid-cols-3 gap-2">
+      <div className="shrink-0 border-t border-line px-5 pt-3.5 pb-[max(16px,env(safe-area-inset-bottom))] bg-gray-50/70">
+        <div className="flex items-center justify-between gap-2 mb-2.5">
+          <p className="text-[12.5px] font-medium text-ink">Still need help? Contact us</p>
+          <span className="text-[12px] text-text-muted tabular-nums">{SUPPORT_PHONE_DISPLAY}</span>
+        </div>
+        <div className="grid grid-cols-3 gap-2.5">
           <a
-            href="https://wa.me/919876543210"
+            href={`https://wa.me/${SUPPORT_PHONE_DIGITS}`}
             onClick={openWhatsAppInApp}
             target="_blank"
             rel="noopener noreferrer"
-            className="pressable h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[13.5px] font-medium flex items-center justify-center gap-1.5"
+            className="pressable h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[13.5px] font-semibold flex items-center justify-center gap-1.5 shadow-sm"
           >
             <WhatsAppIcon /> WhatsApp
           </a>
           <a
-            href="tel:+919876543210"
-            className="pressable h-11 rounded-xl border border-line bg-white hover:bg-gray-50 text-ink text-[13.5px] font-medium flex items-center justify-center gap-1.5"
+            href={`tel:+${SUPPORT_PHONE_DIGITS}`}
+            className="pressable h-11 rounded-xl border border-line bg-white hover:bg-gray-50 text-ink text-[13.5px] font-semibold flex items-center justify-center gap-1.5 shadow-xs"
           >
-            <Phone className="w-4 h-4" /> Call
+            <Phone className="w-4 h-4 text-gray-600" /> Call
           </a>
           <a
-            href="mailto:support@medoxatoz.com"
-            className="pressable h-11 rounded-xl border border-line bg-white hover:bg-gray-50 text-ink text-[13.5px] font-medium flex items-center justify-center gap-1.5"
+            href={`mailto:${SUPPORT_EMAIL}`}
+            className="pressable h-11 rounded-xl border border-line bg-white hover:bg-gray-50 text-ink text-[13.5px] font-semibold flex items-center justify-center gap-1.5 shadow-xs"
           >
-            <Mail className="w-4 h-4" /> Email
+            <Mail className="w-4 h-4 text-gray-600" /> Email
           </a>
         </div>
       </div>
