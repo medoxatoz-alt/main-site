@@ -1,10 +1,21 @@
 'use client';
 
 import { useEffect, useRef, useState, Suspense, useCallback } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { load } from '@cashfreepayments/cashfree-js';
-import { Loader2, Lock, RefreshCw, ExternalLink } from 'lucide-react';
+import {
+  ArrowUpRight,
+  CheckCircle2,
+  ChevronLeft,
+  CreditCard,
+  Lock,
+  RefreshCw,
+  ShieldCheck,
+  WifiOff,
+  XCircle,
+} from 'lucide-react';
+import api from '@/lib/api';
 import {
   dispatchOpenCheckout,
   isEmbeddedWebView,
@@ -14,78 +25,203 @@ import {
 
 type Gateway = NonNullable<Awaited<ReturnType<typeof load>>>;
 
-type PayLifecycleState =
-  | 'VALIDATING'
-  | 'WAITING_FOR_NATIVE_BRIDGE'
-  | 'HANDOFF_DISPATCHED'
-  | 'RECOVERY_AVAILABLE'
-  | 'INITIALIZING_CASHFREE'
-  | 'CASHFREE_READY'
-  | 'CHECKOUT_INVOKED'
-  | 'ERROR';
+type PaymentUIState =
+  | 'PREPARING'
+  | 'OPENING'
+  | 'AWAITING_PAYMENT'
+  | 'VERIFYING'
+  | 'PENDING'
+  | 'SUCCESS'
+  | 'CANCELLED'
+  | 'FAILED'
+  | 'EXPIRED'
+  | 'OFFLINE';
+
+const STATE_COPY: Record<
+  PaymentUIState,
+  { title: string; subtitle: string; badge: string }
+> = {
+  PREPARING: {
+    title: 'Preparing secure payment',
+    subtitle: 'Setting up your encrypted Cashfree session…',
+    badge: 'Preparing',
+  },
+  OPENING: {
+    title: 'Opening payment window',
+    subtitle: 'Launching your secure payment browser…',
+    badge: 'Opening',
+  },
+  AWAITING_PAYMENT: {
+    title: 'Complete your payment',
+    subtitle: "Your secure payment window is ready. We'll update your order once payment is confirmed.",
+    badge: 'Awaiting payment',
+  },
+  VERIFYING: {
+    title: 'Verifying transaction',
+    subtitle: 'Confirming your payment status with Cashfree…',
+    badge: 'Verifying',
+  },
+  PENDING: {
+    title: 'Payment pending',
+    subtitle: 'Confirmation is still being processed. Please do not pay again.',
+    badge: 'Pending',
+  },
+  SUCCESS: {
+    title: 'Payment successful',
+    subtitle: 'Your order has been confirmed. Thank you for shopping with MedoxAtoZ.',
+    badge: 'Confirmed',
+  },
+  CANCELLED: {
+    title: 'Payment cancelled',
+    subtitle: 'No amount was charged. You can continue to payment or return to checkout.',
+    badge: 'Cancelled',
+  },
+  FAILED: {
+    title: 'Payment unsuccessful',
+    subtitle: 'The payment could not be completed. Please try again.',
+    badge: 'Failed',
+  },
+  EXPIRED: {
+    title: 'Payment session expired',
+    subtitle: 'This payment session has expired. Return to checkout to start a fresh one.',
+    badge: 'Expired',
+  },
+  OFFLINE: {
+    title: 'Network unavailable',
+    subtitle: 'Check your internet connection and tap Check payment status.',
+    badge: 'Offline',
+  },
+};
+
+function formatINR(raw: string | null): string | null {
+  if (!raw) return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
 function PayContent() {
   const params = useSearchParams();
+  const router = useRouter();
+  const linkUrl = params.get('link');
   const session = params.get('session');
   const mode = params.get('mode');
   const order = params.get('order');
-  const valid = Boolean(session && session.length <= 512 && (mode === 'production' || mode === 'sandbox'));
+  const formattedAmount = formatINR(params.get('amount'));
 
-  const [state, setState] = useState<PayLifecycleState>('VALIDATING');
+  const validLink = Boolean(linkUrl && /^https:\/\/([a-z0-9-]+\.)?cashfree\.com\//i.test(linkUrl));
+  const validSession = Boolean(session && session.length <= 512 && (mode === 'production' || mode === 'sandbox'));
+  const valid = validLink || validSession;
+
+  const [uiState, setUiState] = useState<PaymentUIState>('PREPARING');
   const [inApp, setInApp] = useState<boolean | null>(null);
   const [gateway, setGateway] = useState<Gateway | null>(null);
-  const [error, setError] = useState('');
-  const [slow, setSlow] = useState(false);
 
   const handoffDispatched = useRef(false);
   const checkoutBusy = useRef(false);
   const autoStarted = useRef(false);
+  const verifyInFlight = useRef(false);
 
   const statusUrl =
     order && /^[A-Za-z0-9_-]{1,64}$/.test(order)
       ? `/checkout/status?cashfree_order_id=${encodeURIComponent(order)}${inApp ? '' : '&app=1'}`
       : null;
 
+  const verifyOrderStatus = useCallback(async () => {
+    if (!order || verifyInFlight.current) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setUiState('OFFLINE');
+      return;
+    }
+    verifyInFlight.current = true;
+    setUiState('VERIFYING');
+    try {
+      const { data } = await api.post('/payments/cashfree/verify', { cashfree_order_id: order }, { timeout: 12000 });
+      if (data?.success) {
+        setUiState('SUCCESS');
+      } else if (data?.status === 'FAILED') {
+        setUiState('FAILED');
+      } else {
+        setUiState('PENDING');
+      }
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const detail = err?.response?.data;
+      if (detail?.status === 'FAILED') {
+        setUiState(String(detail?.message || '').toLowerCase().includes('expired') ? 'EXPIRED' : 'FAILED');
+      } else if (status === 400) {
+        setUiState('EXPIRED');
+      } else {
+        setUiState('PENDING');
+      }
+    } finally {
+      verifyInFlight.current = false;
+    }
+  }, [order]);
+
   const attemptNativeHandoff = useCallback(async (signal?: AbortSignal) => {
     if (!valid || handoffDispatched.current) return;
-    setState('WAITING_FOR_NATIVE_BRIDGE');
-    setError('');
+    setUiState('OPENING');
 
     const available = await waitForNativeBridge({ signal });
     if (signal?.aborted) return;
 
     if (!available) {
-      setState('RECOVERY_AVAILABLE');
-      setError('Could not open the secure browser automatically. Tap below to continue.');
+      setUiState('AWAITING_PAYMENT');
       return;
     }
 
     logCheckoutDiagnostic('NATIVE_BRIDGE_AVAILABLE');
+    const targetUrl = validLink && linkUrl ? linkUrl : window.location.href;
     const dispatched = dispatchOpenCheckout({
-      url: window.location.href,
+      url: targetUrl,
       cashfreeOrderId: order,
     });
 
     if (dispatched) {
       handoffDispatched.current = true;
       logCheckoutDiagnostic('CHECKOUT_MESSAGE_DISPATCHED');
-      setState('HANDOFF_DISPATCHED');
-    } else {
-      setState('RECOVERY_AVAILABLE');
-      setError('Your browser could not open automatically. Tap Open payment in browser to try again.');
     }
-  }, [valid, order]);
+    setUiState('AWAITING_PAYMENT');
+  }, [valid, validLink, linkUrl, order]);
 
-  // Step 1: Detect environment and either hand off to system browser (in-app)
-  // or initialize Cashfree SDK (external browser).
+  // Network connectivity listener
+  useEffect(() => {
+    const onOffline = () => setUiState('OFFLINE');
+    const onOnline = () => {
+      setUiState((prev) => (prev === 'OFFLINE' ? 'AWAITING_PAYMENT' : prev));
+    };
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
+
+  // Automatically check status when returning to the app/tab after handoff
+  useEffect(() => {
+    if (!inApp || !order) return;
+    const onReturn = () => {
+      if (document.visibilityState === 'visible' && handoffDispatched.current) {
+        void verifyOrderStatus();
+      }
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('focus', onReturn);
+    return () => {
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('focus', onReturn);
+    };
+  }, [inApp, order, verifyOrderStatus]);
+
+  // Initial environment detection & handoff
   useEffect(() => {
     logCheckoutDiagnostic('CHECKOUT_PAGE_LOADED', { valid });
     if (!valid) {
-      setError('Missing or invalid payment session. Return to checkout to try again.');
-      setState('ERROR');
+      setUiState('EXPIRED');
       return;
     }
-
     const embedded = isEmbeddedWebView();
     setInApp(embedded);
 
@@ -96,18 +232,19 @@ function PayContent() {
     }
 
     logCheckoutDiagnostic('EXTERNAL_BROWSER_PAGE_LOADED');
-    setState('INITIALIZING_CASHFREE');
-  }, [valid, attemptNativeHandoff]);
+    if (validLink && linkUrl) {
+      window.location.assign(linkUrl);
+      return;
+    }
+    setUiState('PREPARING');
+  }, [valid, validLink, linkUrl, attemptNativeHandoff]);
 
-  // Step 2: Load Cashfree JS SDK only when running in the external browser.
+  // Load Cashfree JS SDK only in external browser when using PG_ORDER session
   useEffect(() => {
-    if (inApp !== false || !valid) return;
+    if (inApp !== false || !validSession) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      if (!cancelled) {
-        setError('Cashfree is taking too long to load. Check your connection and reload this page.');
-        setState('ERROR');
-      }
+      if (!cancelled) setUiState('FAILED');
     }, 20000);
 
     import('@cashfreepayments/cashfree-js')
@@ -119,15 +256,13 @@ function PayContent() {
         if (!cancelled) {
           logCheckoutDiagnostic('CASHFREE_SDK_LOADED', { mode: mode || 'sandbox' });
           setGateway(result);
-          setError('');
-          setState('CASHFREE_READY');
+          setUiState('AWAITING_PAYMENT');
         }
       })
       .catch(() => {
         if (!cancelled) {
           logCheckoutDiagnostic('CASHFREE_CHECKOUT_ERROR', { stage: 'sdk_load' });
-          setError('Could not load Cashfree. Check your connection and reload this page.');
-          setState('ERROR');
+          setUiState('FAILED');
         }
       })
       .finally(() => clearTimeout(timer));
@@ -136,148 +271,209 @@ function PayContent() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [valid, mode, inApp]);
+  }, [validSession, mode, inApp]);
 
-  useEffect(() => {
-    if (state !== 'CHECKOUT_INVOKED') return;
-    const timer = setTimeout(() => setSlow(true), 15000);
-    return () => clearTimeout(timer);
-  }, [state]);
-
-  const startPayment = useCallback(async () => {
+  const startWebCheckout = useCallback(async () => {
     if (!gateway || !session || checkoutBusy.current || inApp !== false || isEmbeddedWebView()) {
       return;
     }
     checkoutBusy.current = true;
-    setState('CHECKOUT_INVOKED');
-    setSlow(false);
-    setError('');
+    setUiState('OPENING');
     logCheckoutDiagnostic('CASHFREE_CHECKOUT_INVOKED');
 
     try {
-      const result = await gateway.checkout({
-        paymentSessionId: session,
-        redirectTarget: '_self',
-      });
+      const result = await gateway.checkout({ paymentSessionId: session, redirectTarget: '_self' });
       if (result?.error) {
-        const code =
-          typeof result.error.code === 'string'
-            ? result.error.code.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80)
-            : '';
-        logCheckoutDiagnostic('CASHFREE_CHECKOUT_ERROR', { code: code || 'unknown' });
-        setError(
-          'Cashfree could not open this payment session.' +
-            (code ? ` Reference: ${code}.` : '') +
-            ' Retry below or check payment status.',
-        );
-        setState('RECOVERY_AVAILABLE');
+        logCheckoutDiagnostic('CASHFREE_CHECKOUT_ERROR');
+        setUiState('FAILED');
       } else if (result?.redirect) {
-        // Cashfree owns this navigation; keep guard until the page leaves.
         return;
       } else if (result?.paymentDetails && statusUrl) {
         window.location.assign(statusUrl);
         return;
       } else {
-        logCheckoutDiagnostic('CASHFREE_CHECKOUT_ERROR', { reason: 'no_redirect' });
-        setError('The payment page did not open. Please retry or check payment status.');
-        setState('RECOVERY_AVAILABLE');
+        setUiState('AWAITING_PAYMENT');
       }
     } catch {
-      logCheckoutDiagnostic('CASHFREE_CHECKOUT_ERROR', { reason: 'exception' });
-      setError('Could not open Cashfree. Please check your connection and retry. If you already paid, check payment status.');
-      setState('RECOVERY_AVAILABLE');
+      logCheckoutDiagnostic('CASHFREE_CHECKOUT_ERROR');
+      setUiState('FAILED');
     }
-
     checkoutBusy.current = false;
   }, [gateway, session, inApp, statusUrl]);
 
   useEffect(() => {
     if (gateway && inApp === false && !autoStarted.current) {
       autoStarted.current = true;
-      void startPayment();
+      void startWebCheckout();
     }
-  }, [gateway, inApp, startPayment]);
+  }, [gateway, inApp, startWebCheckout]);
 
-  const isWaiting = state === 'VALIDATING' || state === 'WAITING_FOR_NATIVE_BRIDGE' || state === 'INITIALIZING_CASHFREE';
+  const copy = STATE_COPY[uiState];
+  const isTerminalError = uiState === 'FAILED' || uiState === 'EXPIRED' || uiState === 'CANCELLED';
 
   return (
-    <main className="min-h-screen bg-gray-50 flex flex-col items-center justify-center px-5 py-12 text-center">
-      <div className="w-full max-w-sm rounded-2xl bg-white border border-gray-200 p-6 shadow-sm">
-        <Lock className="mx-auto mb-3 h-7 w-7 text-emerald-600" />
-        <h1 className="text-xl font-semibold text-gray-900">Secure Cashfree payment</h1>
-        <p className="mt-2 text-sm text-gray-600">
-          {inApp
-            ? 'Complete payment in the secure browser window. If it did not open, tap the button below.'
-            : 'Continue to Cashfree to choose your payment method.'}
+    <main className="min-h-[100dvh] bg-[#faf9f6] text-ink flex flex-col pt-safe pb-safe">
+      {/* Top Bar */}
+      <header className="h-14 px-4 flex items-center justify-between max-w-md w-full mx-auto">
+        <button
+          type="button"
+          onClick={() => router.back()}
+          aria-label="Back to checkout"
+          className="w-9 h-9 rounded-full grid place-items-center text-ink/70 hover:bg-black/5 transition-colors"
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+        <span className="text-[15px] font-semibold tracking-tight text-ink">Secure checkout</span>
+        <span className="w-9 h-9 grid place-items-center text-ink/50" aria-hidden>
+          <ShieldCheck className="w-5 h-5" />
+        </span>
+      </header>
+
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col justify-center px-5 py-6 max-w-md w-full mx-auto">
+        {/* Animated Status Emblem */}
+        <div className="mx-auto mb-6 relative w-20 h-20 grid place-items-center">
+          {(uiState === 'PREPARING' || uiState === 'OPENING' || uiState === 'AWAITING_PAYMENT' || uiState === 'VERIFYING') && (
+            <span
+              aria-hidden
+              className="absolute inset-0 rounded-full border-2 border-gold-primary/25 border-t-gold-primary motion-safe:animate-spin"
+              style={{ animationDuration: '2.4s' }}
+            />
+          )}
+          <div
+            className={`w-16 h-16 rounded-full grid place-items-center transition-colors duration-300 ${
+              uiState === 'SUCCESS'
+                ? 'bg-emerald-50 text-emerald-600'
+                : isTerminalError
+                  ? 'bg-red-50 text-red-600'
+                  : uiState === 'OFFLINE'
+                    ? 'bg-gray-100 text-gray-600'
+                    : 'bg-gold-light text-gold-ink'
+            }`}
+          >
+            {uiState === 'SUCCESS' ? (
+              <CheckCircle2 className="w-7 h-7" />
+            ) : isTerminalError ? (
+              <XCircle className="w-7 h-7" />
+            ) : uiState === 'OFFLINE' ? (
+              <WifiOff className="w-7 h-7" />
+            ) : (
+              <CreditCard className="w-7 h-7" />
+            )}
+          </div>
+        </div>
+
+        <h1 className="text-center text-[22px] font-semibold tracking-tight text-ink">{copy.title}</h1>
+        <p className="mt-2 text-center text-[13.5px] leading-relaxed text-text-muted max-w-xs mx-auto">
+          {copy.subtitle}
         </p>
 
-        {error && (
-          <p role="alert" className="mt-4 text-sm text-red-700">
-            {error}
-          </p>
-        )}
+        {/* Payable Amount & Session Card */}
+        <section className="mt-7 rounded-2xl bg-white border border-line p-5">
+          {formattedAmount && (
+            <div className="text-center pb-4 border-b border-line">
+              <div className="text-[12px] font-medium text-text-muted">Total payable</div>
+              <div className="mt-1 text-[28px] font-bold tracking-tight text-ink tabular-nums">
+                {formattedAmount}
+              </div>
+            </div>
+          )}
 
-        {isWaiting && !error && (
-          <p role="status" className="mt-4 flex items-center justify-center gap-2 text-sm text-gray-700">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            {state === 'WAITING_FOR_NATIVE_BRIDGE' ? 'Opening secure browser…' : 'Loading gateway…'}
-          </p>
-        )}
+          <div className={`${formattedAmount ? 'pt-3.5' : ''} flex items-center justify-between text-[12.5px]`}>
+            <span className="inline-flex items-center gap-1.5 font-medium text-gold-ink">
+              <span className="w-2 h-2 rounded-full bg-gold-primary" />
+              {copy.badge}
+            </span>
+            <span className="text-text-muted">
+              {order ? `Ref: ${order.slice(-8)}` : 'Secure session'}
+            </span>
+          </div>
+        </section>
 
-        {inApp === false && gateway && (
-          <button
-            type="button"
-            onClick={startPayment}
-            disabled={state === 'CHECKOUT_INVOKED'}
-            className="mt-5 w-full rounded-xl bg-gold-primary px-4 py-3 font-semibold text-ink disabled:opacity-60"
-          >
-            {state === 'CHECKOUT_INVOKED' ? 'Opening Cashfree…' : 'Continue to Cashfree'}
-          </button>
-        )}
+        {/* 3-Step Lifecycle Checklist */}
+        <ul className="mt-5 space-y-2.5 px-1 text-[13px]">
+          <li className="flex items-center gap-2.5 text-ink">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>Order details confirmed</span>
+          </li>
+          <li className="flex items-center gap-2.5 text-ink">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>Secure payment session created</span>
+          </li>
+          <li className="flex items-center gap-2.5 text-ink">
+            {uiState === 'SUCCESS' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <span className="w-4 h-4 rounded-full border-2 border-gold-primary/60 border-t-gold-primary motion-safe:animate-spin shrink-0" />
+            )}
+            <span className={uiState === 'SUCCESS' ? 'font-medium text-emerald-700' : 'text-text-muted'}>
+              {uiState === 'SUCCESS' ? 'Payment confirmed' : 'Waiting for payment confirmation'}
+            </span>
+          </li>
+        </ul>
 
-        {slow && (
-          <p role="status" className="mt-4 text-sm text-gray-600">
-            Still waiting for the payment page. You can reload to reopen the same payment session, or check status if you already paid.
-          </p>
-        )}
+        {/* Context-Aware Actions */}
+        <div className="mt-7 space-y-3">
+          {uiState === 'SUCCESS' ? (
+            <Link
+              href="/account/orders"
+              className="w-full h-12 rounded-2xl bg-gold-primary hover:bg-gold-hover text-ink font-semibold text-[15px] flex items-center justify-center transition-colors"
+            >
+              View my orders
+            </Link>
+          ) : isTerminalError ? (
+            <Link
+              href="/"
+              className="w-full h-12 rounded-2xl bg-gold-primary hover:bg-gold-hover text-ink font-semibold text-[15px] flex items-center justify-center transition-colors"
+            >
+              Return to checkout
+            </Link>
+          ) : inApp ? (
+            <button
+              type="button"
+              onClick={() => {
+                handoffDispatched.current = false;
+                void attemptNativeHandoff();
+              }}
+              disabled={uiState === 'OPENING' || uiState === 'VERIFYING'}
+              className="w-full h-12 rounded-2xl bg-gold-primary hover:bg-gold-hover disabled:opacity-60 text-ink font-semibold text-[15px] flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <span>Continue to payment</span>
+              <ArrowUpRight className="w-4 h-4" />
+            </button>
+          ) : gateway ? (
+            <button
+              type="button"
+              onClick={startWebCheckout}
+              disabled={uiState === 'OPENING'}
+              className="w-full h-12 rounded-2xl bg-gold-primary hover:bg-gold-hover disabled:opacity-60 text-ink font-semibold text-[15px] flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <span>{uiState === 'OPENING' ? 'Opening Cashfree…' : 'Continue to payment'}</span>
+              <ArrowUpRight className="w-4 h-4" />
+            </button>
+          ) : null}
 
-        {((error && !gateway && inApp === false) || slow) && valid && (
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="mt-4 inline-flex items-center justify-center gap-2 rounded-xl border border-gray-300 px-5 py-3 text-sm font-semibold text-ink"
-          >
-            <RefreshCw className="h-4 w-4" />
-            Reload payment page
-          </button>
-        )}
-
-        {inApp && (state === 'HANDOFF_DISPATCHED' || state === 'RECOVERY_AVAILABLE') && (
-          <button
-            type="button"
-            onClick={() => {
-              handoffDispatched.current = false;
-              void attemptNativeHandoff();
-            }}
-            className="mt-5 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gold-primary px-4 py-3 text-sm font-semibold text-ink"
-          >
-            <ExternalLink className="h-4 w-4" />
-            Open payment in browser
-          </button>
-        )}
-
-        {statusUrl && (
-          <a href={statusUrl} className="mt-4 block text-sm font-medium text-gray-600 underline">
-            Check payment status
-          </a>
-        )}
-
-        <Link href="/" className="mt-3 block text-xs font-medium text-gray-500 hover:text-gray-700">
-          Return to store
-        </Link>
-
-        <p className="mt-4 text-xs text-gray-500">Your order is confirmed only after payment verification.</p>
+          {order && uiState !== 'SUCCESS' && (
+            <button
+              type="button"
+              onClick={() => void verifyOrderStatus()}
+              disabled={uiState === 'VERIFYING'}
+              className="w-full h-10 text-[13px] font-medium text-text-muted hover:text-ink flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${uiState === 'VERIFYING' ? 'motion-safe:animate-spin' : ''}`} />
+              <span>Check payment status</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Footer */}
+      <footer className="py-5 px-4 border-t border-line/70 text-center">
+        <p className="inline-flex items-center gap-1.5 text-[12px] text-text-muted">
+          <Lock className="w-3.5 h-3.5" />
+          <span>Encrypted payments powered by Cashfree</span>
+        </p>
+      </footer>
     </main>
   );
 }
@@ -286,8 +482,8 @@ export default function PayPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen grid place-items-center">
-          <Loader2 className="h-8 w-8 animate-spin" />
+        <div className="min-h-[100dvh] bg-[#faf9f6] grid place-items-center">
+          <span className="w-8 h-8 rounded-full border-2 border-gold-primary/30 border-t-gold-primary animate-spin" />
         </div>
       }
     >

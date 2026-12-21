@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import api from '@/lib/api';
-import { isEmbeddedWebView, logCheckoutDiagnostic } from '@/lib/nativeCheckoutBridge';
+import { dispatchOpenCheckout, isEmbeddedWebView, logCheckoutDiagnostic, waitForNativeBridge } from '@/lib/nativeCheckoutBridge';
 import toast from 'react-hot-toast';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
@@ -311,17 +311,21 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
         if (Math.abs(Number(data.finalAmount) - totalAmount) > 0.01 && !window.confirm('The confirmed checkout total is ₹' + Number(data.finalAmount).toLocaleString('en-IN') + '. Continue to payment?')) {
           submittingRef.current = false; setPlacingOrder(false); return;
         }
-        if (!data.payment_session_id) {
-          throw new Error('Failed to create Cashfree session');
-        }
-
-        // Load a recoverable website payment screen before requesting a native
-        // handoff. Older installed apps may ignore open-checkout messages.
         if (isEmbeddedWebView()) {
           logCheckoutDiagnostic('NATIVE_APP_DETECTED');
-          const payUrl = `/checkout/pay?session=${encodeURIComponent(data.payment_session_id)}&mode=${data.environment === 'PRODUCTION' ? 'production' : 'sandbox'}&order=${encodeURIComponent(data.cashfree_order_id)}`;
-          window.location.assign(payUrl);
-          return;
+          if (data.link_url) {
+            const payUrl = `/checkout/pay?link=${encodeURIComponent(data.link_url)}&order=${encodeURIComponent(data.cashfree_order_id)}&amount=${encodeURIComponent(String(data.finalAmount ?? totalAmount))}`;
+            window.location.assign(payUrl);
+            return;
+          }
+          if (data.payment_session_id) {
+            const payUrl = `/checkout/pay?session=${encodeURIComponent(data.payment_session_id)}&mode=${data.environment === 'PRODUCTION' ? 'production' : 'sandbox'}&order=${encodeURIComponent(data.cashfree_order_id)}&amount=${encodeURIComponent(String(data.finalAmount ?? totalAmount))}`;
+            window.location.assign(payUrl);
+            return;
+          }
+        }
+        if (!data.payment_session_id) {
+          throw new Error('Failed to create Cashfree session');
         }
 
         // Use the environment of the server-created session.

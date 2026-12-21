@@ -99,7 +99,12 @@ export function dispatchOpenCheckout(payload: OpenCheckoutPayload): boolean {
   if (!hasNativeBridge()) return false;
   try {
     const parsed = new URL(payload.url, window.location.origin);
-    if (parsed.origin !== window.location.origin || !parsed.pathname.startsWith('/checkout/pay')) {
+    const isSameOriginPay =
+      parsed.origin === window.location.origin && parsed.pathname.startsWith('/checkout/pay');
+    const isCashfreeHosted =
+      parsed.protocol === 'https:' &&
+      (parsed.hostname === 'payments.cashfree.com' || parsed.hostname.endsWith('.cashfree.com'));
+    if (!isSameOriginPay && !isCashfreeHosted) {
       return false;
     }
     (window as any).ReactNativeWebView.postMessage(
