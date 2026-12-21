@@ -101,10 +101,14 @@ export function dispatchOpenCheckout(payload: OpenCheckoutPayload): boolean {
     const parsed = new URL(payload.url, window.location.origin);
     const isSameOriginPay =
       parsed.origin === window.location.origin && parsed.pathname.startsWith('/checkout/pay');
+    const isBrandedPayOrigin =
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'pay.medoxatoz.com' &&
+      parsed.pathname.startsWith('/c/');
     const isCashfreeHosted =
       parsed.protocol === 'https:' &&
       (parsed.hostname === 'payments.cashfree.com' || parsed.hostname.endsWith('.cashfree.com'));
-    if (!isSameOriginPay && !isCashfreeHosted) {
+    if (!isSameOriginPay && !isBrandedPayOrigin && !isCashfreeHosted) {
       return false;
     }
     (window as any).ReactNativeWebView.postMessage(

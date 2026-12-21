@@ -313,8 +313,8 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
         }
         if (isEmbeddedWebView()) {
           logCheckoutDiagnostic('NATIVE_APP_DETECTED');
-          if (data.link_url) {
-            const payUrl = `/checkout/pay?link=${encodeURIComponent(data.link_url)}&order=${encodeURIComponent(data.cashfree_order_id)}&amount=${encodeURIComponent(String(data.finalAmount ?? totalAmount))}`;
+          if (data.pay_url) {
+            const payUrl = `/checkout/pay?pay_url=${encodeURIComponent(data.pay_url)}&order=${encodeURIComponent(data.cashfree_order_id)}&amount=${encodeURIComponent(String(data.finalAmount ?? totalAmount))}`;
             window.location.assign(payUrl);
             return;
           }

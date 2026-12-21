@@ -103,15 +103,17 @@ function formatINR(raw: string | null): string | null {
 function PayContent() {
   const params = useSearchParams();
   const router = useRouter();
+  const payUrlParam = params.get('pay_url');
   const linkUrl = params.get('link');
   const session = params.get('session');
   const mode = params.get('mode');
   const order = params.get('order');
   const formattedAmount = formatINR(params.get('amount'));
 
+  const validPayUrl = Boolean(payUrlParam && /^https:\/\/pay\.medoxatoz\.com\/c\/[A-Za-z0-9_-]{32,128}$/.test(payUrlParam));
   const validLink = Boolean(linkUrl && /^https:\/\/([a-z0-9-]+\.)?cashfree\.com\//i.test(linkUrl));
   const validSession = Boolean(session && session.length <= 512 && (mode === 'production' || mode === 'sandbox'));
-  const valid = validLink || validSession;
+  const valid = validPayUrl || validLink || validSession;
 
   const [uiState, setUiState] = useState<PaymentUIState>('PREPARING');
   const [inApp, setInApp] = useState<boolean | null>(null);
@@ -172,7 +174,7 @@ function PayContent() {
     }
 
     logCheckoutDiagnostic('NATIVE_BRIDGE_AVAILABLE');
-    const targetUrl = validLink && linkUrl ? linkUrl : window.location.href;
+    const targetUrl = validPayUrl && payUrlParam ? payUrlParam : validLink && linkUrl ? linkUrl : window.location.href;
     const dispatched = dispatchOpenCheckout({
       url: targetUrl,
       cashfreeOrderId: order,
@@ -183,7 +185,7 @@ function PayContent() {
       logCheckoutDiagnostic('CHECKOUT_MESSAGE_DISPATCHED');
     }
     setUiState('AWAITING_PAYMENT');
-  }, [valid, validLink, linkUrl, order]);
+  }, [valid, validPayUrl, payUrlParam, validLink, linkUrl, order]);
 
   // Network connectivity listener
   useEffect(() => {
