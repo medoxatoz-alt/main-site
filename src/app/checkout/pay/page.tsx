@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import api from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import {
   dispatchOpenCheckout,
   isEmbeddedWebView,
@@ -103,6 +104,7 @@ function formatINR(raw: string | null): string | null {
 function PayContent() {
   const params = useSearchParams();
   const router = useRouter();
+  const { user } = useAuth();
   const payUrlParam = params.get('pay_url');
   const linkUrl = params.get('link');
   const session = params.get('session');
@@ -140,6 +142,9 @@ function PayContent() {
     try {
       const { data } = await api.post('/payments/cashfree/verify', { cashfree_order_id: order }, { timeout: 12000 });
       if (data?.success) {
+        if (user?.uid) {
+          try { sessionStorage.removeItem('medox_checkout_attempt_' + user.uid); } catch { /* storage unavailable */ }
+        }
         setUiState('SUCCESS');
       } else if (data?.status === 'FAILED') {
         setUiState('FAILED');
@@ -149,6 +154,10 @@ function PayContent() {
     } catch (err: any) {
       const status = err?.response?.status;
       const detail = err?.response?.data;
+      if (status === 401) {
+        router.push(`/signin?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+        return;
+      }
       if (detail?.status === 'FAILED') {
         setUiState(String(detail?.message || '').toLowerCase().includes('expired') ? 'EXPIRED' : 'FAILED');
       } else if (status === 400) {
@@ -159,7 +168,7 @@ function PayContent() {
     } finally {
       verifyInFlight.current = false;
     }
-  }, [order]);
+  }, [order, user?.uid, router]);
 
   const attemptNativeHandoff = useCallback(async (signal?: AbortSignal) => {
     if (!valid || handoffDispatched.current) return;
