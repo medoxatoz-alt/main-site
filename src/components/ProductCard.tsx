@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { Loader2, Check, Plus } from 'lucide-react';
+import { PLACEHOLDER_IMAGE_DATA_URL } from '@/lib/format';
 
 interface Product {
   id: string;
@@ -24,15 +25,16 @@ interface ProductCardProps {
 // ----------------------------------------------------------------------
 
 const parseImages = (imageProp: string | string[]): string[] => {
-  if (Array.isArray(imageProp)) return imageProp;
-  if (typeof imageProp !== 'string') return ['https://via.placeholder.com/200?text=No+Image'];
+  if (Array.isArray(imageProp)) return imageProp.length > 0 ? imageProp : [PLACEHOLDER_IMAGE_DATA_URL];
+  if (typeof imageProp !== 'string') return [PLACEHOLDER_IMAGE_DATA_URL];
 
   const trimmed = imageProp.trim();
   
   // Handle JSON array strings
   if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
     try {
-      return JSON.parse(trimmed) as string[];
+      const parsed = JSON.parse(trimmed) as string[];
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : [PLACEHOLDER_IMAGE_DATA_URL];
     } catch {
       // Silently fall back to standard parsing on failure
     }
@@ -40,10 +42,10 @@ const parseImages = (imageProp: string | string[]): string[] => {
   
   // Handle comma-separated strings
   if (trimmed.includes(',')) {
-    return trimmed.split(',').map((img) => img.trim());
+    return trimmed.split(',').map((img) => img.trim()).filter(Boolean);
   }
   
-  return trimmed ? [trimmed] : ['https://via.placeholder.com/200?text=No+Image'];
+  return trimmed ? [trimmed] : [PLACEHOLDER_IMAGE_DATA_URL];
 };
 
 const parsePrice = (val: number | string | undefined): number => {

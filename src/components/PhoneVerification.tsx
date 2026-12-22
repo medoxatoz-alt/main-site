@@ -64,7 +64,13 @@ export default function PhoneVerification({ onVerified }: { onVerified: () => vo
         recaptchaWidgetIdRef.current = widgetId;
         recaptchaVerifierRef.current = verifier;
       }
-      const formattedPhone = phoneNumber.startsWith('+') ? phoneNumber : `+91${phoneNumber}`;
+      const digits = phoneNumber.replace(/\D/g, '').slice(0, 10);
+      if (digits.length !== 10) {
+        toast.error('Please enter a valid 10-digit phone number.');
+        setLoading(false);
+        return;
+      }
+      const formattedPhone = `+91${digits}`;
       const confirmation = await signInWithPhoneNumber(auth, formattedPhone, recaptchaVerifierRef.current);
       setConfirmationResult(confirmation);
       setOtpStep(true);
@@ -127,9 +133,11 @@ export default function PhoneVerification({ onVerified }: { onVerified: () => vo
             <label className="block text-sm font-bold text-gray-700 mb-2">Phone Number</label>
             <input
               type="tel"
+              inputMode="numeric"
+              maxLength={10}
               placeholder="e.g. 9876543210"
               value={phoneNumber}
-              onChange={e => setPhoneNumber(e.target.value)}
+              onChange={e => setPhoneNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
               required
               className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:bg-white focus:border-gold-primary focus:ring-4 focus:ring-gold-primary/10 transition-all"
             />

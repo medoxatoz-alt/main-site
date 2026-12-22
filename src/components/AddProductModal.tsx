@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import api from '@/lib/api';
+import api, { invalidateProductsCache } from '@/lib/api';
 import toast from 'react-hot-toast';
 import { X, Image as ImageIcon, Trash2, Search, ChevronDown } from 'lucide-react';
 import VariantEditor, { VariantRow, emptyVariantRow } from './VariantEditor';
@@ -75,6 +75,18 @@ export default function AddProductModal({ isOpen, onClose, onSuccess }: AddProdu
       toast.error('Please enter a price greater than 0 for each option.');
       return;
     }
+    if (variants.some(v => v.mrp && parseFloat(v.mrp) < parseFloat(v.price))) {
+      toast.error('MRP cannot be less than the selling price.');
+      return;
+    }
+    if (variants.some(v => { const s = parseInt(v.stock, 10); return !Number.isInteger(s) || s < 0; })) {
+      toast.error('Stock must be a whole number of 0 or more.');
+      return;
+    }
+    if (variants.every(v => v.imageFiles.length === 0)) {
+      toast.error('Please upload at least one product image.');
+      return;
+    }
     if (variants.length > 1) {
       const labels = variants.map(v => v.label.trim().toLowerCase());
       if (labels.some(l => !l)) {
@@ -141,6 +153,7 @@ export default function AddProductModal({ isOpen, onClose, onSuccess }: AddProdu
       };
 
       await api.post('/products', payload);
+      invalidateProductsCache();
 
       toast.success('Product added successfully!');
       resetForm();
@@ -156,13 +169,13 @@ export default function AddProductModal({ isOpen, onClose, onSuccess }: AddProdu
   };
 
   return (
-    <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+    <div role="dialog" aria-modal="true" aria-labelledby="add-product-modal-title" className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-[640px] overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
 
         {/* Header */}
         <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50 flex-shrink-0">
-          <h2 className="text-xl font-bold text-gray-900">Add New Product</h2>
-          <button onClick={handleClose} className="text-gray-400 hover:text-gray-600 transition-colors cursor-pointer p-1">
+          <h2 id="add-product-modal-title" className="text-xl font-bold text-gray-900">Add New Product</h2>
+          <button type="button" onClick={handleClose} aria-label="Close add product modal" className="text-gray-400 hover:text-gray-600 transition-colors cursor-pointer p-1">
             <X className="w-5 h-5" />
           </button>
         </div>

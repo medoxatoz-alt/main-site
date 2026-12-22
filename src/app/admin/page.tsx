@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import { displayContact } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
-import api from '@/lib/api';
+import api, { invalidateProductsCache } from '@/lib/api';
 import toast from 'react-hot-toast';
 import {
   Loader2, LayoutDashboard, Users, Package, ShoppingBag, BarChart3, XCircle, CreditCard, Store,
@@ -213,15 +213,15 @@ function AdminDashboardContent() {
   }, [user, loadCatalog, badgeTick]);
 
   const handleApproveVendor = async (uid: string) => {
-    try { await api.patch(`/vendors/${uid}/approve`); toast.success('Seller approved'); fetchData(); }
+    try { await api.patch(`/vendors/${uid}/approve`); toast.success('Seller approved'); setBadgeTick(t => t + 1); fetchData(); }
     catch { toast.error('Failed to approve seller'); }
   };
   const handleRejectVendor = async (uid: string) => {
-    try { await api.patch(`/vendors/${uid}/reject`); toast.success('Seller rejected'); fetchData(); }
+    try { await api.patch(`/vendors/${uid}/reject`); toast.success('Seller rejected'); setBadgeTick(t => t + 1); fetchData(); }
     catch { toast.error('Failed to reject seller'); }
   };
   const handleDeleteProduct = async (id: string) => {
-    try { await api.delete(`/products/${id}`); toast.success('Product deleted'); fetchData(); }
+    try { await api.delete(`/products/${id}`); invalidateProductsCache(); toast.success('Product deleted'); setBadgeTick(t => t + 1); fetchData(); }
     catch { toast.error('Failed to delete product'); }
   };
 
@@ -402,8 +402,8 @@ function AdminDashboardContent() {
                   onEdit={(p) => setProductToEdit(p)}
                   showAddButton={activeTab === 'products'}
                 />
-                <AddProductModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} onSuccess={fetchData} />
-                <EditProductModal isOpen={!!productToEdit} product={productToEdit} onClose={() => setProductToEdit(null)} onSuccess={fetchData} />
+                <AddProductModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} onSuccess={() => { setBadgeTick(t => t + 1); fetchData(); }} />
+                <EditProductModal isOpen={!!productToEdit} product={productToEdit} onClose={() => setProductToEdit(null)} onSuccess={() => { setBadgeTick(t => t + 1); fetchData(); }} />
               </>
             )}
             {activeTab === 'orders' && (

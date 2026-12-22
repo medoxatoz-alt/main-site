@@ -5,6 +5,7 @@ import { X, Package, MapPin, Clock, CheckCircle, XCircle, Truck, ShoppingBag, St
 import ConfirmActionModal from './ConfirmActionModal';
 import VendorProfileModal from './VendorProfileModal';
 import api from '@/lib/api';
+import { PLACEHOLDER_IMAGE_DATA_URL } from '@/lib/format';
 import toast from 'react-hot-toast';
 
 interface OrderItem {
@@ -249,7 +250,7 @@ export default function OrderDetailModal({
         Mobile -> items-end (Bottom Sheet) 
         Desktop -> sm:items-center sm:p-4 (Centered Modal) 
       */}
-      <div className="fixed inset-0 z-[2000] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4 transition-all">
+      <div role="dialog" aria-modal="true" aria-labelledby="order-detail-title" className="fixed inset-0 z-[2000] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4 transition-all">
         
         {/* Modal Box: 
           Mobile -> w-full, rounded top corners, slide up animation 
@@ -268,7 +269,7 @@ export default function OrderDetailModal({
               <Package className="w-5 h-5 text-gold-primary" />
             </div>
             <div className="flex-1 min-w-0">
-              <h2 className="text-base sm:text-lg font-semibold text-gray-900 truncate">Order #{order.orderId}</h2>
+              <h2 id="order-detail-title" className="text-base sm:text-lg font-semibold text-gray-900 truncate">Order #{order.orderId}</h2>
               <p className="text-xs text-gray-500 mt-0.5 truncate">{order.customerEmail}</p>
             </div>
             <span className={`px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-bold border whitespace-nowrap ${STATUS_COLORS[displayStatus] || 'bg-gray-50 text-gray-700 border-gray-200'}`}>
@@ -289,7 +290,7 @@ export default function OrderDetailModal({
                 {order.items.map((item, i) => (
                   <div key={i} className="flex gap-3 sm:gap-4 p-3 bg-gray-50 rounded-xl border border-gray-100">
                     <img
-                      src={item.image || 'https://via.placeholder.com/60'}
+                      src={item.image || PLACEHOLDER_IMAGE_DATA_URL}
                       alt={item.title}
                       className="w-16 h-16 sm:w-14 sm:h-14 object-contain rounded-lg bg-white border border-gray-100 p-1 flex-shrink-0"
                     />
@@ -339,25 +340,17 @@ export default function OrderDetailModal({
                 )}
                 {(order.invoicePath || order.invoiceUrl) && (
                   <div className="mt-3 pt-3 border-t border-gray-200">
-                    {(new Date().getTime() - new Date(order.createdAt).getTime()) > 30 * 24 * 60 * 60 * 1000 ? (
-                      <div className="w-full px-4 py-2 bg-red-50 border border-red-100 text-red-600 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5">
-                        <XCircle className="w-3.5 h-3.5" /> Invoice Expired & Deleted
-                      </div>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={handleDownloadInvoice}
-                          disabled={invoiceLoading}
-                          className="w-full px-4 py-2 bg-gray-900 hover:bg-black text-white text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60"
-                        >
-                          <Download className="w-3.5 h-3.5" /> {invoiceLoading ? 'Preparing…' : 'Download Invoice'}
-                        </button>
-                        <p className="text-[10px] text-gray-400 text-center mt-1.5 italic">
-                          Note: Invoices are automatically deleted after 30 days to save space.
-                        </p>
-                      </>
-                    )}
+                    <button
+                      type="button"
+                      onClick={handleDownloadInvoice}
+                      disabled={invoiceLoading}
+                      className="w-full px-4 py-2 bg-gray-900 hover:bg-black text-white text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60"
+                    >
+                      <Download className="w-3.5 h-3.5" /> {invoiceLoading ? 'Preparing…' : 'Download Invoice'}
+                    </button>
+                    <p className="text-[10px] text-gray-400 text-center mt-1.5 italic">
+                      Note: Invoices are automatically deleted after 30 days to save space.
+                    </p>
                   </div>
                 )}
               </section>

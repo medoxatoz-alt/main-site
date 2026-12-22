@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState, useEffect } from 'react';
+import ConfirmActionModal from '@/components/ConfirmActionModal';
 import { Plus, Trash2, Edit2, Eye, EyeOff, Upload, ExternalLink, Image as ImageIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
@@ -127,16 +128,27 @@ export default function BannersTab() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Delete this banner?')) return;
+  const [bannerToDelete, setBannerToDelete] = useState<Banner | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDelete = (banner: Banner) => {
+    setBannerToDelete(banner);
+  };
+
+  const confirmDeleteBanner = async () => {
+    if (!bannerToDelete || deleting) return;
     try {
-      await api.delete(`/banners/${id}`);
+      setDeleting(true);
+      await api.delete(`/banners/${bannerToDelete.id}`);
       toast.success('Banner deleted');
-      if (editingId === id) resetForm();
+      if (editingId === bannerToDelete.id) resetForm();
+      setBannerToDelete(null);
       invalidateBannersCache();
       await loadBanners();
     } catch {
       toast.error('Failed to delete banner');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -309,7 +321,7 @@ export default function BannersTab() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDelete(b.id)}
+                    onClick={() => handleDelete(b)}
                     title="Delete banner"
                     className="w-8 h-8 rounded-lg border border-line grid place-items-center text-red-600 hover:bg-red-50"
                   >
@@ -321,6 +333,20 @@ export default function BannersTab() {
           </div>
         )}
       </div>
+
+      {bannerToDelete && (
+        <ConfirmActionModal
+          title="Delete Banner?"
+          description={bannerToDelete.title || 'Untitled Banner'}
+          warningText="This banner will be permanently removed from the homepage carousel."
+          confirmWord="CONFIRM"
+          actionButtonLabel="Delete Banner"
+          onConfirm={confirmDeleteBanner}
+          onCancel={() => !deleting && setBannerToDelete(null)}
+          isLoading={deleting}
+          variant="danger"
+        />
+      )}
     </div>
   );
 }

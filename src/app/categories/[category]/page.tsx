@@ -4,6 +4,7 @@ import { useEffect, useState, use, useMemo, useRef } from 'react';
 import Navbar from '@/components/Navbar';
 import ProductCard from '@/components/ProductCard';
 import api, { getCategoriesCached, getProductsCached, peekProducts, peekCategories } from '@/lib/api';
+import { parsePrice } from '@/lib/format';
 import toast from 'react-hot-toast';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -100,7 +101,8 @@ export default function CategoryPage({ params }: { params: Promise<{ category: s
     let mPrice = 0;
 
     baseProducts.forEach(p => {
-      if (p.price > mPrice) mPrice = p.price;
+      const numericPrice = parsePrice(p.price);
+      if (numericPrice > mPrice) mPrice = numericPrice;
       
       const subId = p.subCategoryId || p.subCategory;
       if (subId) {
@@ -146,7 +148,7 @@ export default function CategoryPage({ params }: { params: Promise<{ category: s
       availableBrands: Array.from(brands).sort(),
       availableAttributes: formattedAttrs,
       counts: c,
-      maxPrice: mPrice || 50000
+      maxPrice: mPrice
     };
   }, [baseProducts, categoriesConfig, categoryStr]);
 
@@ -165,7 +167,7 @@ export default function CategoryPage({ params }: { params: Promise<{ category: s
       const subId = p.subCategoryId || p.subCategory;
       if (filters.subcategories.length > 0 && (!subId || !filters.subcategories.includes(subId))) return false;
       if (filters.brands.length > 0 && (!p.brand || !filters.brands.includes(p.brand))) return false;
-      if (p.price > filters.priceRange[1]) return false;
+      if (parsePrice(p.price) > filters.priceRange[1]) return false;
       
       if (filters.attributes && Object.keys(filters.attributes).length > 0) {
         for (const key of Object.keys(filters.attributes)) {
@@ -247,8 +249,8 @@ export default function CategoryPage({ params }: { params: Promise<{ category: s
   const activeSub = filters.subcategories.length === 1 ? filters.subcategories[0] : null;
   const activeSubName = availableSubcats.find(s => s.id === activeSub)?.name;
 
-  const priceOf = (p: any) => (typeof p.price === 'string' ? parseFloat(p.price.replace(/,/g, '')) : Number(p.price)) || 0;
-  const mrpOf = (p: any) => (typeof p.mrp === 'string' ? parseFloat(p.mrp.replace(/,/g, '')) : Number(p.mrp)) || 0;
+  const priceOf = (p: any) => parsePrice(p.price);
+  const mrpOf = (p: any) => parsePrice(p.mrp);
   const offOf = (p: any) => (mrpOf(p) > priceOf(p) ? (mrpOf(p) - priceOf(p)) / mrpOf(p) : 0);
 
   const sortedProducts = useMemo(() => {

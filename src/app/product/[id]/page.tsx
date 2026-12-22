@@ -1,9 +1,10 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useState, use, useRef } from 'react';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import api, { peekProduct, getProductsCached } from '@/lib/api';
+import { PLACEHOLDER_IMAGE_DATA_URL } from '@/lib/format';
 import toast from 'react-hot-toast';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
@@ -35,16 +36,19 @@ import { ProductRailSkeleton, RAIL_ITEM_CLASS, RAIL_TRACK_CLASS } from '@/compon
 import React from 'react';
 
 const parseImages = (imageProp: any): string[] => {
-  if (Array.isArray(imageProp)) return imageProp;
-  if (typeof imageProp !== 'string') return ['https://via.placeholder.com/400?text=No+Image'];
+  if (Array.isArray(imageProp)) return imageProp.length > 0 ? imageProp : [PLACEHOLDER_IMAGE_DATA_URL];
+  if (typeof imageProp !== 'string') return [PLACEHOLDER_IMAGE_DATA_URL];
   const trimmed = imageProp.trim();
   if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-    try { return JSON.parse(trimmed); } catch {}
+    try {
+      const parsed = JSON.parse(trimmed);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : [PLACEHOLDER_IMAGE_DATA_URL];
+    } catch {}
   }
   if (trimmed.includes(',')) {
-    return trimmed.split(',').map((img) => img.trim());
+    return trimmed.split(',').map((img) => img.trim()).filter(Boolean);
   }
-  return trimmed ? [trimmed] : ['https://via.placeholder.com/400?text=No+Image'];
+  return trimmed ? [trimmed] : [PLACEHOLDER_IMAGE_DATA_URL];
 };
 
 // Summaries of the store policies (see /shipping-policy and /refund-policy).
@@ -166,14 +170,22 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
   const [wishlistLoading, setWishlistLoading] = useState(false);
 
   useEffect(() => {
-    if (user && id) {
-      api.get('/user/wishlist')
-        .then(res => {
-          const ids = res.data.wishlistIds || [];
-          setIsWishlisted(ids.includes(id));
-        })
-        .catch(err => console.error("Failed to fetch wishlist status", err));
+    if (!user) {
+      setIsWishlisted(false);
+      return;
     }
+    if (!id) return;
+    let cancelled = false;
+    api.get('/user/wishlist')
+      .then(res => {
+        if (cancelled) return;
+        const ids = res.data.wishlistIds || [];
+        setIsWishlisted(ids.includes(id));
+      })
+      .catch(err => {
+        if (!cancelled) console.error('Failed to fetch wishlist status', err);
+      });
+    return () => { cancelled = true; };
   }, [user, id]);
 
   const toggleWishlist = async () => {
@@ -224,9 +236,11 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
   };
 
   useEffect(() => {
+    let cancelled = false;
     const fetchProductAndReviews = async () => {
       try {
         const res = await api.get(`/products/${id}`);
+        if (cancelled) return;
         setProduct(res.data);
         const firstVariant = res.data.variants?.[0];
         // Keep a variant the shopper already picked while details were refreshing.
@@ -236,14 +250,16 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
           setQuantity(0);
         }
       } catch (err: any) {
+        if (cancelled) return;
         const msg = err.response?.data?.error || 'Product not found';
         setErrorMsg(msg);
         toast.error(msg);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     fetchProductAndReviews();
+    return () => { cancelled = true; };
   }, [id, user]);
 
   // "You may also like": same category first, then anything else, current product excluded.

@@ -17,9 +17,19 @@ export default function ForgotPassword() {
     try {
       await sendPasswordResetEmail(auth, email);
       setSent(true);
-      toast.success('Password reset email sent!');
+      toast.success('If an account exists for that email, a reset link has been sent.');
     } catch (err: any) {
-      toast.error(err.message || 'Failed to send reset email. Please try again.');
+      const code = String(err?.code || '');
+      if (code === 'auth/user-not-found') {
+        setSent(true);
+        toast.success('If an account exists for that email, a reset link has been sent.');
+      } else if (code === 'auth/invalid-email') {
+        toast.error('Please enter a valid email address.');
+      } else if (code === 'auth/too-many-requests') {
+        toast.error('Too many reset requests. Please try again later.');
+      } else {
+        toast.error('Failed to send reset email. Please try again.');
+      }
     } finally {
       setLoading(false);
     }

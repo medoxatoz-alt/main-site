@@ -10,8 +10,10 @@ const percentToBps = (s: string) => s.trim() === '' ? NaN : Math.round(Number(s)
 function RateEditor({ vendor, summary, onSaved }: { vendor: any; summary: { pending: number; recorded: number; unpriced: number }; onSaved: () => void }) {
   const [rate, setRate] = useState(vendor.commissionBps == null ? '' : String(vendor.commissionBps / 100));
   const [busy, setBusy] = useState(false);
+  const [pickupBusy, setPickupBusy] = useState(false);
   const [pickup, setPickup] = useState(vendor.shiprocketPickupLocation || '');
   async function save() {
+    if (busy) return;
     const bps = percentToBps(rate);
     if (!Number.isInteger(bps) || bps < 0 || bps > 10000) { toast.error('Enter a rate from 0 to 100%.'); return; }
     setBusy(true);
@@ -19,19 +21,23 @@ function RateEditor({ vendor, summary, onSaved }: { vendor: any; summary: { pend
     catch { toast.error('Could not save commission rate.'); } finally { setBusy(false); }
   }
   async function savePickup() {
+    if (pickupBusy) return;
+    setPickupBusy(true);
     try { await api.put('/commissions/vendors/' + vendor.uid + '/pickup', { location: pickup }); toast.success('Pickup location saved.'); onSaved(); }
-    catch { toast.error('Could not save pickup location.'); }
+    catch { toast.error('Could not save pickup location.'); } finally { setPickupBusy(false); }
   }
   return <div className="py-3 border-b border-line"><div className="flex flex-wrap items-center gap-2">
     <span className="flex-1 font-medium">{vendor.name}</span>
     <input aria-label={'Commission percentage for ' + vendor.name} type="number" min="0" max="100" step="0.01" value={rate} onChange={e => setRate(e.target.value)} className="w-24 border rounded-lg p-2" /> <span>%</span>
-    <button disabled={busy} onClick={save} className="border rounded-lg px-3 py-2">Save rate</button>
+    <button disabled={busy} onClick={save} className="border rounded-lg px-3 py-2 disabled:opacity-50">{busy ? 'Saving...' : 'Save rate'}</button>
     <input aria-label={'Shiprocket pickup for ' + vendor.name} placeholder="Shiprocket pickup name" value={pickup} onChange={e => setPickup(e.target.value)} className="border rounded-lg p-2" />
-    <button onClick={savePickup} className="border rounded-lg px-3 py-2">Save pickup</button>
+    <button disabled={pickupBusy} onClick={savePickup} className="border rounded-lg px-3 py-2 disabled:opacity-50">{pickupBusy ? 'Saving...' : 'Save pickup'}</button>
   </div><p className="mt-2 text-xs text-gray-600">Delivered net pending {rupees(summary.pending)} · Recorded {rupees(summary.recorded)} · {summary.unpriced} without a rate</p></div>;
 }
 function SettlementButton({ order, onSaved }: { order: any; onSaved: () => void }) {
+  const [recording, setRecording] = useState(false);
   async function record() {
+    if (recording) return;
     const reference = window.prompt('Enter the bank transfer reference for the payment already made.');
     if (!reference) return;
     let bps: number | undefined;
@@ -42,10 +48,12 @@ function SettlementButton({ order, onSaved }: { order: any; onSaved: () => void 
       if (!Number.isInteger(bps) || bps < 0 || bps > 10000) { toast.error('Invalid rate.'); return; }
     }
     if (!window.confirm('Confirm the transfer has already been made and record it?')) return;
+    setRecording(true);
     try { await api.post('/commissions/orders/' + order.id + '/settlement', { reference: reference.trim(), ...(bps === undefined ? {} : { commissionBps: bps }) }); toast.success('Settlement recorded.'); onSaved(); }
     catch { toast.error('Could not record settlement. Check eligibility and reference.'); }
+    finally { setRecording(false); }
   }
-  return <button onClick={record} className="border rounded-lg px-3 py-2">Record transfer</button>;
+  return <button disabled={recording} onClick={record} className="border rounded-lg px-3 py-2 disabled:opacity-50">{recording ? 'Recording...' : 'Record transfer'}</button>;
 }
 export default function CommissionsTab({ vendor = false }: { vendor?: boolean }) {
   const [vendors, setVendors] = useState<any[]>([]);

@@ -8,6 +8,7 @@ import toast from 'react-hot-toast';
 import { Loader2, Minus, Plus, Trash2, X, ShoppingBag, Tag } from 'lucide-react';
 
 import api from '@/lib/api';
+import { PLACEHOLDER_IMAGE_DATA_URL } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext';
 import CheckoutModal from '@/components/CheckoutModal';
 import Sheet from '@/components/ui/Sheet';
@@ -47,7 +48,7 @@ function resolveLine(p: Product, item: CartItem) {
   const stock = variant ? Number(variant.stock) || 0 : Number(p.stock) || 0;
   const variantImages = variant?.images;
   const imageField = Array.isArray(variantImages) && variantImages.length > 0 ? variantImages : p.image;
-  const image = Array.isArray(imageField) ? imageField[0] : (imageField || 'https://via.placeholder.com/150');
+  const image = Array.isArray(imageField) ? imageField[0] : (imageField || PLACEHOLDER_IMAGE_DATA_URL);
   return { price, stock, image, label: variant?.label };
 }
 

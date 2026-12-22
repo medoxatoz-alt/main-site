@@ -39,3 +39,30 @@ export function displayContact(email?: string | null): string {
   const m = email.match(PHONE_AUTH_RE);
   return m ? formatPhone(m[1]) : email;
 }
+
+/** Parses numeric prices that may arrive as numbers or comma-formatted strings ("12,500"). */
+export function parsePrice(value: unknown): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value === 'string') {
+    const parsed = parseFloat(value.replace(/[^\d.-]/g, ''));
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
+/** Formats an INR amount consistently across storefront and dashboards. */
+export function formatINR(value: unknown, decimals?: number): string {
+  const amount = parsePrice(value);
+  const rounded = Math.round(amount * 100) / 100;
+  const hasCents = decimals !== undefined ? decimals > 0 : rounded % 1 !== 0;
+  return `₹${rounded.toLocaleString('en-IN', {
+    minimumFractionDigits: decimals ?? (hasCents ? 2 : 0),
+    maximumFractionDigits: decimals ?? (hasCents ? 2 : 0),
+  })}`;
+}
+
+export const PLACEHOLDER_IMAGE_DATA_URL =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><rect width="200" height="200" fill="#f3f4f6"/><text x="100" y="105" text-anchor="middle" fill="#9ca3af" font-family="sans-serif" font-size="14">No Image</text></svg>'
+  );

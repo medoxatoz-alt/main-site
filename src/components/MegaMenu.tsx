@@ -155,14 +155,22 @@ export default function MegaMenu() {
 
   const isForYouActive = pathname === '/' || pathname === '';
 
-  // Close any open desktop hover dropdown when scrolling
+  // Close any open desktop hover dropdown when scrolling or pressing Escape, and clear timeout on unmount.
   useEffect(() => {
     const handleScroll = () => {
       if (hoveredDesktopCat) setHoveredDesktopCat(null);
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setHoveredDesktopCat(null);
+    };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('keydown', handleKeyDown);
+      if (leaveTimeout.current) clearTimeout(leaveTimeout.current);
+    };
   }, [hoveredDesktopCat]);
 
   // Auto-scroll active item into view & re-measure curved notch on mount or route shift
@@ -331,6 +339,12 @@ export default function MegaMenu() {
                       ref={isCurrentPage ? activeItemRef : null}
                       className="shrink-0 lg:flex-1 lg:min-w-0 flex justify-center"
                       onMouseEnter={() => handleMouseEnterCat(mainCat.id)}
+                      onFocus={() => handleMouseEnterCat(mainCat.id)}
+                      onBlur={(e) => {
+                        if (!e.currentTarget.parentElement?.contains(e.relatedTarget as Node)) {
+                          handleMouseLeaveMenu();
+                        }
+                      }}
                     >
                       {renderItem({
                         href: getCatUrl(mainCat),

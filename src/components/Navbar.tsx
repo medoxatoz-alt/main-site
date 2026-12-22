@@ -242,12 +242,25 @@ export default function Navbar({ hideTabBar = false }: { hideTabBar?: boolean } 
     return () => document.removeEventListener('mousedown', handle);
   }, []);
 
-  // Close menus on route change.
+  // Close menus on route change and clear hover timer on unmount.
   useEffect(() => {
     setIsAccountOpen(false);
     setIsLocationOpen(false);
     setIsAccountSheetOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setSavedAddresses([]);
+      setAddressesLoaded(false);
+    }
+  }, [user?.uid]);
 
   const loadAddresses = () => {
     if (!addressesLoaded && user) {

@@ -19,35 +19,35 @@ function AdminCouponsContent() {
 
   if (loading || !user || user.role !== 'admin') {
     return (
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center">
+      <div className="min-h-screen bg-page flex items-center justify-center">
         <Loader2 className="w-8 h-8 text-amber-500 animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-page text-ink flex flex-col">
       {/* Top Bar */}
-      <header className="h-16 border-b border-slate-800 px-6 flex items-center justify-between bg-slate-950/80 backdrop-blur-md sticky top-0 z-30">
+      <header className="h-16 border-b border-line px-6 flex items-center justify-between bg-white/95 backdrop-blur-md sticky top-0 z-30">
         <div className="flex items-center gap-4">
           <Link
             href="/admin?tab=coupons"
-            className="flex items-center gap-2 text-xs font-semibold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg transition-colors text-decoration-none"
+            className="flex items-center gap-2 text-xs font-semibold text-gray-600 hover:text-ink bg-gray-100 hover:bg-gray-200 px-3 py-1.5 rounded-lg transition-colors text-decoration-none"
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Back to Admin Dashboard
           </Link>
-          <div className="h-4 w-px bg-slate-800" />
-          <div className="flex items-center gap-2 text-sm font-bold text-teal-400">
-            <Tag className="w-4 h-4" />
+          <div className="h-4 w-px bg-line" />
+          <div className="flex items-center gap-2 text-sm font-bold text-ink">
+            <Tag className="w-4 h-4 text-teal-600" />
             <span>Coupon & Promo Codes</span>
           </div>
         </div>
 
         <Link
           href="/admin"
-          className="flex items-center gap-2 text-xs font-semibold text-amber-400 hover:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-1.5 rounded-lg transition-colors text-decoration-none"
+          className="flex items-center gap-2 text-xs font-semibold text-ink hover:bg-gray-100 border border-line px-3 py-1.5 rounded-lg transition-colors text-decoration-none"
         >
-          <LayoutDashboard className="w-3.5 h-3.5" /> Full Panel
+          <LayoutDashboard className="w-3.5 h-3.5 text-amber-600" /> Full Panel
         </Link>
       </header>
 
@@ -63,7 +63,7 @@ export default function AdminCouponsPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-900 flex items-center justify-center">
+        <div className="min-h-screen bg-page flex items-center justify-center">
           <Loader2 className="w-8 h-8 text-amber-500 animate-spin" />
         </div>
       }

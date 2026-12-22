@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 export interface ParsedAddress {
   streetAddress: string;
@@ -17,12 +17,14 @@ interface UseGeolocatedAddressOptions {
 // checkout form, the account address form, and the navbar location picker.
 export function useGeolocatedAddress(options: UseGeolocatedAddressOptions = {}) {
   const [detecting, setDetecting] = useState(false);
+  const onErrorRef = useRef(options.onError);
+  onErrorRef.current = options.onError;
 
   const detect = useCallback((): Promise<ParsedAddress> => {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) {
         const msg = 'Geolocation is not supported by your browser';
-        options.onError?.(msg);
+        onErrorRef.current?.(msg);
         reject(new Error(msg));
         return;
       }
@@ -31,7 +33,10 @@ export function useGeolocatedAddress(options: UseGeolocatedAddressOptions = {}) 
         async (position) => {
           const { latitude, longitude } = position.coords;
           try {
-            const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`);
+            const res = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`,
+              { signal: AbortSignal.timeout(10_000) }
+            );
             const data = await res.json();
             const address = data.address || {};
 
@@ -50,18 +55,19 @@ export function useGeolocatedAddress(options: UseGeolocatedAddressOptions = {}) 
             resolve(parsed);
           } catch (err) {
             setDetecting(false);
-            options.onError?.('Failed to resolve location details.');
+            onErrorRef.current?.('Failed to resolve location details.');
             reject(err);
           }
         },
         () => {
           setDetecting(false);
-          options.onError?.('Location access denied or unavailable.');
+          onErrorRef.current?.('Location access denied or unavailable.');
           reject(new Error('Location access denied or unavailable.'));
-        }
+        },
+        { enableHighAccuracy: false, timeout: 12_000, maximumAge: 60_000 }
       );
     });
-  }, [options.onError]);
+  }, []);
 
   return { detect, detecting };
 }
