@@ -4,6 +4,7 @@ import { useEffect, useState, use, useRef } from 'react';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import api, { peekProduct, getProductsCached } from '@/lib/api';
+import { addToGuestCart } from '@/lib/guestCart';
 import { PLACEHOLDER_IMAGE_DATA_URL } from '@/lib/format';
 import toast from 'react-hot-toast';
 import { useAuth } from '@/context/AuthContext';
@@ -279,13 +280,14 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
   }, [product?.id, product?.mainCategoryId, id]);
 
   const addSimilarToCart = async (p: any) => {
+    const defaultVariantId = Array.isArray(p.variants) && p.variants.length > 0 ? p.variants[0]?.id : undefined;
     if (!user) {
-      toast('Sign in to add items to your cart');
-      router.push('/signin');
-      return false;
+      addToGuestCart(p.id, 1, defaultVariantId);
+      toast.success('Added to cart');
+      return true;
     }
     try {
-      await api.post(`/cart/${p.id}`);
+      await api.post(`/cart/${p.id}`, defaultVariantId ? { variantId: defaultVariantId } : {});
       toast.success('Added to cart');
       window.dispatchEvent(new Event('cart-updated'));
       return true;
@@ -298,12 +300,12 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
   const [openPolicy, setOpenPolicy] = useState<string | null>(null);
 
   const handleAddToCart = async () => {
+    const activeVariant = product.variants?.find((v: any) => v.id === selectedVariantId);
     if (!user) {
-      toast('Please sign in to add to cart');
-      router.push('/signin');
+      addToGuestCart(product.id, quantity, activeVariant?.id);
+      toast.success('Added to cart!');
       return;
     }
-    const activeVariant = product.variants?.find((v: any) => v.id === selectedVariantId);
     setAddingToCart(true);
     try {
       const cartRes = await api.get('/cart');

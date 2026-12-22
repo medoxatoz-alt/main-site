@@ -1,6 +1,8 @@
 'use client';
 
+import { useState, useMemo } from 'react';
 import { TrendingUp, ShoppingCart, Truck, DollarSign } from 'lucide-react';
+import { isSale, RANGES, inRange, type RangeKey } from './adminUtils';
 
 interface AnalyticsTabProps {
   orders: any[];
@@ -12,6 +14,7 @@ const STATUS_STYLES: Record<string, string> = {
   Approved:  'bg-emerald-50 text-emerald-600 border-emerald-200',
   Rejected:  'bg-red-50 text-red-500 border-red-200',
   Delivered: 'bg-purple-50 text-purple-600 border-purple-200',
+  Cancelled: 'bg-gray-100 text-gray-600 border-gray-200',
 };
 
 function KPISkeleton() {
@@ -25,17 +28,22 @@ function KPISkeleton() {
 }
 
 export default function AnalyticsTab({ orders, isFetching }: AnalyticsTabProps) {
-  const totalRevenue = orders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
-  const totalOrders = orders.length;
-  const deliveredOrders = orders.filter(o => o.status === 'Delivered').length;
+  const [range, setRange] = useState<RangeKey>('30d');
+  const activeRange = RANGES.find((r) => r.key === range) || RANGES[1];
+  const rangedOrders = useMemo(() => orders.filter((o) => inRange(o, activeRange.days)), [orders, activeRange.days]);
+  const saleOrders = useMemo(() => rangedOrders.filter(isSale), [rangedOrders]);
+
+  const totalRevenue = saleOrders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+  const totalOrders = saleOrders.length;
+  const deliveredOrders = saleOrders.filter((o) => o.status === 'Delivered').length;
   const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
 
-  const statusCounts = orders.reduce((acc, o) => {
+  const statusCounts = rangedOrders.reduce((acc, o) => {
     acc[o.status] = (acc[o.status] || 0) + 1;
     return acc;
   }, {} as Record<string, number>);
 
-  const byMethod = orders.reduce((acc, o) => {
+  const byMethod = saleOrders.reduce((acc, o) => {
     const method = o.paymentMethod || 'Unknown';
     acc[method] = (acc[method] || 0) + Number(o.totalAmount || 0);
     return acc;
@@ -43,7 +51,7 @@ export default function AnalyticsTab({ orders, isFetching }: AnalyticsTabProps) 
 
   const kpis = [
     {
-      label: 'Total Revenue',
+      label: `Net Sales (${activeRange.label})`,
       value: `₹${totalRevenue.toLocaleString('en-IN')}`,
       icon: <DollarSign className="w-5 h-5" />,
       iconBg: 'bg-amber-500/10',
@@ -86,6 +94,22 @@ export default function AnalyticsTab({ orders, isFetching }: AnalyticsTabProps) 
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <p className="text-xs text-gray-500">Revenue &amp; AOV exclude Cancelled and Rejected orders.</p>
+        <div className="flex items-center gap-1 bg-white border border-gray-200 rounded-xl p-1">
+          {RANGES.map((r) => (
+            <button
+              key={r.key}
+              onClick={() => setRange(r.key)}
+              className={`px-3 py-1 text-xs font-medium rounded-lg transition-colors ${
+                range === r.key ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+      </div>
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {isFetching ? (

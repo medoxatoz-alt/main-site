@@ -4,6 +4,7 @@ import { useEffect, useState, use, useMemo, useRef } from 'react';
 import Navbar from '@/components/Navbar';
 import ProductCard from '@/components/ProductCard';
 import api, { getCategoriesCached, getProductsCached, peekProducts, peekCategories } from '@/lib/api';
+import { addToGuestCart } from '@/lib/guestCart';
 import { parsePrice } from '@/lib/format';
 import toast from 'react-hot-toast';
 import { useAuth } from '@/context/AuthContext';
@@ -183,13 +184,14 @@ export default function CategoryPage({ params }: { params: Promise<{ category: s
   }, [baseProducts, filters]);
 
   const handleAddToCart = async (product: any) => {
+    const defaultVariantId = Array.isArray(product.variants) && product.variants.length > 0 ? product.variants[0]?.id : undefined;
     if (!user) {
-      toast('Please sign in to add to cart');
-      router.push('/signin');
-      return false;
+      addToGuestCart(product.id, 1, defaultVariantId);
+      toast.success('Added to Cart!');
+      return true;
     }
     try {
-      await api.post(`/cart/${product.id}`);
+      await api.post(`/cart/${product.id}`, defaultVariantId ? { variantId: defaultVariantId } : {});
       toast.success('Added to Cart!');
       window.dispatchEvent(new Event('cart-updated'));
       return true;

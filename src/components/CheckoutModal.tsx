@@ -63,6 +63,7 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
   const [useNewAddress, setUseNewAddress] = useState(false);
   const [showAddressSelector, setShowAddressSelector] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
+  const [priceChangeNotice, setPriceChangeNotice] = useState<number | null>(null);
   const [pincodeLoading, setPincodeLoading] = useState(false);
   const { detect: detectLocation, detecting: detectingLoc } = useGeolocatedAddress({ onError: (msg) => toast.error(msg) });
   // Synchronous re-entrancy guard for the Pay button -- `placingOrder` state
@@ -313,9 +314,14 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
         const { data } = await api.post('/payments/cashfree/create-order', { ...payload, checkoutRequestId: checkoutAttempt.current.id });
         logCheckoutDiagnostic('PAYMENT_SESSION_CREATED', { env: data.environment || 'SANDBOX' });
 
-        if (Math.abs(Number(data.finalAmount) - totalAmount) > 0.01 && !window.confirm('The confirmed checkout total is ₹' + Number(data.finalAmount).toLocaleString('en-IN') + '. Continue to payment?')) {
-          submittingRef.current = false; setPlacingOrder(false); return;
+        if (Math.abs(Number(data.finalAmount) - totalAmount) > 0.01 && priceChangeNotice !== Number(data.finalAmount)) {
+          setPriceChangeNotice(Number(data.finalAmount));
+          toast(`Confirmed checkout total is ₹${Number(data.finalAmount).toLocaleString('en-IN')}. Tap Pay again to continue.`);
+          submittingRef.current = false;
+          setPlacingOrder(false);
+          return;
         }
+        setPriceChangeNotice(null);
         if (isEmbeddedWebView()) {
           logCheckoutDiagnostic('NATIVE_APP_DETECTED');
           if (data.pay_url) {
@@ -360,6 +366,14 @@ export default function CheckoutModal({ isOpen, onClose, buyNowItem }: { isOpen:
       }
 
     } catch (err: any) {
+      if (err.response?.status === 401) {
+        toast.error('Your session expired. Please sign in again to continue.');
+        submittingRef.current = false;
+        setPlacingOrder(false);
+        onClose();
+        router.push('/signin');
+        return;
+      }
       const orderId = err.response?.data?.cashfree_order_id;
       if (orderId && err.response?.status === 409 && ['Payment already confirmed.', 'Check your payment status.'].includes(err.response?.data?.error)) {
         checkoutAttempt.current = null;

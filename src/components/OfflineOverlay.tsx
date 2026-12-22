@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { WifiOff } from 'lucide-react';
+import { useIsInApp } from '@/hooks/useIsInApp';
 
 // In-app replacement for the old public/offline.html served by the service
 // worker on a failed navigation. That approach could only ever be a bare
@@ -15,6 +16,7 @@ import { WifiOff } from 'lucide-react';
 // can run yet at that point -- that's the browser/WebView's own native
 // offline handling, same as any site.
 export default function OfflineOverlay() {
+  const { isInApp } = useIsInApp();
   const [isOffline, setIsOffline] = useState(false);
   const [retrying, setRetrying] = useState(false);
 
@@ -34,7 +36,7 @@ export default function OfflineOverlay() {
     };
   }, []);
 
-  if (!isOffline) return null;
+  if (isInApp || !isOffline) return null;
 
   const handleRetry = () => {
     setRetrying(true);

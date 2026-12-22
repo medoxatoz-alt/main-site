@@ -1,9 +1,14 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 
 export function usePagination<T>(items: T[], pageSize: number, deps?: any[]) {
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setPage(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items.length, ...(deps || [])]);
 
   // Reset to page 1 whenever items change
   const totalPages = Math.max(1, Math.ceil(items.length / pageSize));

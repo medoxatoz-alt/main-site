@@ -250,17 +250,24 @@ function PayContent() {
     return () => clearTimeout(t);
   }, [uiState, showRecoveryAction]);
 
-  // Automatically check status when returning to the app/tab after handoff
+  // Automatically check status when returning to the app/tab after handoff.
+  // Delay slightly in WebView so medox-app's AppState navigation to /checkout/status
+  // isn't raced or aborted mid-flight.
   useEffect(() => {
     if (!inApp || !order) return;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
     const onReturn = () => {
       if (document.visibilityState === 'visible' && handoffDispatched.current && uiState !== 'SUCCESS') {
-        void verifyOrderStatus();
+        if (fallbackTimer) clearTimeout(fallbackTimer);
+        fallbackTimer = setTimeout(() => {
+          void verifyOrderStatus();
+        }, 1500);
       }
     };
     document.addEventListener('visibilitychange', onReturn);
     window.addEventListener('focus', onReturn);
     return () => {
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       document.removeEventListener('visibilitychange', onReturn);
       window.removeEventListener('focus', onReturn);
     };

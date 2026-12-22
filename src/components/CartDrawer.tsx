@@ -8,6 +8,7 @@ import toast from 'react-hot-toast';
 import { Loader2, Minus, Plus, Trash2, X, ShoppingBag, Tag } from 'lucide-react';
 
 import api from '@/lib/api';
+import { getGuestCart, updateGuestCartQty, removeFromGuestCart } from '@/lib/guestCart';
 import { PLACEHOLDER_IMAGE_DATA_URL } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext';
 import CheckoutModal from '@/components/CheckoutModal';
@@ -80,44 +81,60 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
   const fetchCartAndProducts = async () => {
     setLoading(true);
     try {
-      const { data: items } = await api.get('/cart');
+      const items: CartItem[] = user ? (await api.get('/cart')).data : getGuestCart();
       setCartItems(items);
 
-      const missingProductIds = Array.from(new Set<string>(
-        items.map((item: CartItem) => item.productId)
-      )).filter((id: string) => !productDetails[id]);
+      const allProductIds = Array.from(new Set<string>(items.map((item: CartItem) => item.productId)));
 
-      if (missingProductIds.length > 0) {
-        const productPromises = missingProductIds.map((id: string) =>
-          api.get(`/products/${id}`).catch(async err => {
-            console.error(`Failed to fetch product ${id}`, err);
-            const status = err?.response?.status;
-            // Only auto-remove items that are definitively gone or unavailable (404 / 403).
-            if (status === 404 || status === 403) {
-              const matchingItems = items.filter((i: CartItem) => i.productId === id);
-              for (const item of matchingItems) {
-                const qs = item.variantId ? `?variantId=${encodeURIComponent(item.variantId)}` : '';
-                try {
-                  await api.delete(`/cart/${id}${qs}`);
-                } catch (delErr) {
-                  console.error(`Failed to auto-remove unavailable product ${id}`, delErr);
-                }
-              }
-              setCartItems(prev => prev.filter(i => i.productId !== id));
-              window.dispatchEvent(new Event('cart-updated'));
-            }
-            return null;
-          })
-        );
-        const productResponses = await Promise.all(productPromises);
-
-        const newDetails = { ...productDetails };
-        productResponses.forEach((res, index) => {
-          if (res && res.data) {
-            newDetails[missingProductIds[index]] = res.data;
+      if (allProductIds.length > 0) {
+        const refreshedDetails: Record<string, Product> = {};
+        const missingAfterBulk: string[] = [];
+        try {
+          const bulkRes = await api.post('/products/bulk', { ids: allProductIds });
+          const list: any[] = Array.isArray(bulkRes.data) ? bulkRes.data : [];
+          for (const p of list) {
+            if (p?.id) refreshedDetails[p.id] = p;
           }
-        });
-        setProductDetails(newDetails);
+          for (const id of allProductIds) {
+            if (!refreshedDetails[id]) missingAfterBulk.push(id);
+          }
+        } catch {
+          missingAfterBulk.push(...allProductIds);
+        }
+
+        if (missingAfterBulk.length > 0) {
+          const productResponses = await Promise.all(
+            missingAfterBulk.map((id: string) =>
+              api.get(`/products/${id}`).catch(async err => {
+                const status = err?.response?.status;
+                if (status === 404 || status === 403) {
+                  const matchingItems = items.filter((i: CartItem) => i.productId === id);
+                  for (const item of matchingItems) {
+                    if (user) {
+                      const qs = item.variantId ? `?variantId=${encodeURIComponent(item.variantId)}` : '';
+                      try {
+                        await api.delete(`/cart/${id}${qs}`);
+                      } catch {}
+                    } else {
+                      removeFromGuestCart(id, item.variantId);
+                    }
+                  }
+                  setCartItems(prev => prev.filter(i => i.productId !== id));
+                  window.dispatchEvent(new Event('cart-updated'));
+                }
+                return null;
+              }),
+            ),
+          );
+          productResponses.forEach((res, idx) => {
+            if (res?.data) {
+              refreshedDetails[missingAfterBulk[idx]] = res.data;
+            }
+          });
+        }
+        setProductDetails(refreshedDetails);
+      } else {
+        setProductDetails({});
       }
     } catch (err) {
       console.error('Failed to fetch cart', err);
@@ -127,13 +144,8 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
   };
 
   useEffect(() => {
-    if (!user) {
-      setCartItems([]);
-      setProductDetails({});
-      return;
-    }
     if (isOpen) {
-      fetchCartAndProducts();
+      void fetchCartAndProducts();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, user]);
@@ -148,6 +160,12 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
       return;
     }
     const key = lineKey(productId, variantId);
+    if (!user) {
+      const updated = updateGuestCartQty(productId, newQty, variantId);
+      setCartItems(updated);
+      if (newQty <= 0) toast.success('Item removed');
+      return;
+    }
     setIsUpdating(key);
     try {
       const qs = variantId ? `?variantId=${encodeURIComponent(variantId)}` : '';
@@ -174,6 +192,11 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
 
   const handleRemove = async (productId: string, variantId?: string) => {
     const key = lineKey(productId, variantId);
+    if (!user) {
+      setCartItems(removeFromGuestCart(productId, variantId));
+      toast.success('Item removed');
+      return;
+    }
     setIsRemoving(key);
     setIsUpdating(key);
     try {
@@ -208,6 +231,7 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
 
   const totalAmount = calculateTotal();
   const itemCount = cartItems.reduce((n, i) => n + i.quantity, 0);
+  const hasUnresolvedProducts = cartItems.some(item => !productDetails[item.productId]);
   const hasInventoryIssues = cartItems.some(item => {
     const p = productDetails[item.productId];
     if (!p) return false;
@@ -228,7 +252,7 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
           <div className="h-14 px-4 sm:px-5 flex items-center justify-between">
             <div className="flex items-baseline gap-2">
               <h2 className="text-[17px] font-semibold text-ink">Cart</h2>
-              {user && itemCount > 0 && (
+              {itemCount > 0 && (
                 <span className="text-[13px] text-text-muted">{itemCount} {itemCount === 1 ? 'item' : 'items'}</span>
               )}
             </div>
@@ -244,21 +268,7 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
 
         {/* Content */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar">
-          {!user ? (
-            <div className="h-full flex flex-col items-center justify-center text-center px-8 animate-in fade-in duration-300">
-              <div className="w-14 h-14 rounded-full bg-gray-100 grid place-items-center mb-4">
-                <ShoppingBag className="w-6 h-6 text-gray-400" />
-              </div>
-              <h3 className="text-base font-semibold text-ink mb-1">Sign in to view your cart</h3>
-              <p className="text-text-muted mb-6 text-sm">Your saved items will appear here.</p>
-              <button
-                onClick={() => { onClose(); router.push('/signin'); }}
-                className="pressable h-11 px-8 bg-ink text-white text-sm font-semibold rounded-full border-none hover:bg-black"
-              >
-                Sign in
-              </button>
-            </div>
-          ) : authLoading || loading ? (
+          {authLoading || loading ? (
             <div className="divide-y divide-line">
               {[0, 1, 2].map(i => (
                 <div key={i} className="p-4 sm:px-5 flex gap-4">
@@ -293,10 +303,34 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
             <ul className="divide-y divide-line">
               {cartItems.map((item, idx) => {
                 const p = productDetails[item.productId];
-                if (!p) return null;
+                const key = lineKey(item.productId, item.variantId);
+                if (!p) {
+                  return (
+                    <li key={key} className="p-4 sm:px-5 flex items-center justify-between gap-3 bg-amber-50/50">
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-medium text-ink">Could not load item details</p>
+                        <p className="text-[12px] text-text-muted">Qty: {item.quantity} · Check connection or remove item</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          onClick={() => void fetchCartAndProducts()}
+                          className="pressable h-9 px-3 rounded-full border border-line bg-white text-[12px] font-medium text-ink"
+                        >
+                          Retry
+                        </button>
+                        <button
+                          onClick={() => handleRemove(item.productId, item.variantId)}
+                          className="pressable w-9 h-9 grid place-items-center text-gray-400 hover:text-red-600 rounded-full hover:bg-red-50 border-none bg-transparent"
+                          aria-label="Remove item"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                }
 
                 const { price, stock, image: img, label } = resolveLine(p, item);
-                const key = lineKey(item.productId, item.variantId);
                 const isItemUpdating = isUpdating === key;
                 const isItemRemoving = isRemoving === key;
 
@@ -362,7 +396,7 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
         </div>
 
         {/* Footer */}
-        {user && cartItems.length > 0 && !loading && (
+        {cartItems.length > 0 && !loading && (
           <div className="border-t border-line px-4 sm:px-5 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] shrink-0 bg-white animate-in fade-in slide-in-from-bottom-4 duration-300">
             <div className="flex items-center gap-1.5 text-[12px] text-text-muted mb-3">
               <Tag className="w-3.5 h-3.5" />
@@ -380,16 +414,31 @@ export default function CartDrawer({ isOpen, onClose }: { isOpen: boolean; onClo
               </p>
             )}
 
+            {hasUnresolvedProducts && (
+              <p className="text-[12px] text-amber-700 font-medium mb-3">
+                Some items could not be verified. Retry or remove them before checkout.
+              </p>
+            )}
+
             <button
-              onClick={() => { setBuyNowItem(null); setIsCheckoutOpen(true); }}
-              disabled={hasInventoryIssues}
+              onClick={() => {
+                if (!user) {
+                  toast('Sign in to complete your order — your cart is saved');
+                  onClose();
+                  router.push('/signin');
+                  return;
+                }
+                setBuyNowItem(null);
+                setIsCheckoutOpen(true);
+              }}
+              disabled={hasInventoryIssues || hasUnresolvedProducts}
               className={`pressable w-full h-12 text-[15px] font-semibold rounded-full flex items-center justify-center gap-2 border-none ${
-                hasInventoryIssues
+                hasInventoryIssues || hasUnresolvedProducts
                   ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
                   : 'bg-gold-primary hover:bg-gold-hover text-ink'
               }`}
             >
-              Checkout
+              {user ? 'Checkout' : 'Sign in to Checkout'}
             </button>
           </div>
         )}

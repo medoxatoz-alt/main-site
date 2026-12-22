@@ -16,6 +16,7 @@ import ProductCard from '@/components/ProductCard';
 import HeroCarousel from '@/components/HeroCarousel';
 
 import api, { getCategoriesCached, getProductsCached, peekProducts, peekCategories } from '@/lib/api';
+import { addToGuestCart } from '@/lib/guestCart';
 import { useSearchParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { useAuth } from '@/context/AuthContext';
@@ -212,13 +213,14 @@ function HomeContent() {
   }, [searchQuery, loading, visibleCount, products.length]);
 
   const handleAddToCart = async (product: any) => {
+    const defaultVariantId = Array.isArray(product.variants) && product.variants.length > 0 ? product.variants[0]?.id : undefined;
     if (!user) {
-      toast('Sign in to add items to your cart');
-      router.push('/signin');
-      return false;
+      addToGuestCart(product.id, 1, defaultVariantId);
+      toast.success('Added to cart');
+      return true;
     }
     try {
-      await api.post(`/cart/${product.id}`);
+      await api.post(`/cart/${product.id}`, defaultVariantId ? { variantId: defaultVariantId } : {});
       toast.success('Added to cart');
       window.dispatchEvent(new Event('cart-updated'));
       return true;

@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useState } from 'react';
 import { displayContact } from '@/lib/format';
@@ -117,26 +117,9 @@ export default function VendorDashboard() {
 
   return (
     <>
-      {/* Mobile View Block Overlay */}
-      <div className="lg:hidden fixed inset-0 z-[5000] bg-slate-900 flex flex-col items-center justify-center p-6 text-center text-white">
-        <div className="w-16 h-16 rounded-2xl bg-amber-500/10 flex items-center justify-center mb-6 border border-amber-500/20">
-          <Store className="w-8 h-8 text-gold-primary" />
-        </div>
-        <h1 className="text-xl font-semibold tracking-tight mb-2 text-white">Desktop Optimization Required</h1>
-        <p className="text-sm text-slate-400 max-w-sm leading-relaxed mb-6">
-          The MedoxAtoZ Vendor Portal contains complex metrics, inventory tables, and order controls designed for desktop monitors. Please sign in from a PC to manage your store.
-        </p>
-        <button 
-          onClick={() => router.push('/')}
-          className="px-6 py-2.5 bg-white hover:bg-slate-100 text-slate-900 font-bold rounded-xl text-sm transition-all"
-        >
-          Go Back to Store
-        </button>
-      </div>
-
-      <div className="hidden lg:flex min-h-screen bg-page">
+      <div className="flex flex-col lg:flex-row min-h-screen bg-page">
       {/* Sidebar */}
-      <div className="w-64 flex-shrink-0 bg-nav-bg flex flex-col">
+      <div className="w-full lg:w-64 flex-shrink-0 bg-nav-bg flex flex-col">
         <div className="px-6 py-5 border-b border-white/10">
           <h1 className="text-gold-primary font-semibold text-lg tracking-tight">MedoxAtoZ</h1>
           <p className="text-[11px] text-[#8892a0] mt-0.5 uppercase tracking-widest font-semibold">Vendor Portal</p>

@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, useRef, ReactNode } from 'react';
 import api, { saveToken, clearToken, invalidateCategoriesCache, invalidateProductsCache } from '../lib/api';
+import { getGuestCart, clearGuestCart } from '../lib/guestCart';
 import toast from 'react-hot-toast';
 
 export interface User {
@@ -41,6 +42,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (res.data.token) {
         saveToken(res.data.token);
       }
+      // Merge any guest cart items into the authenticated cart
+      const guestItems = getGuestCart();
+      if (guestItems.length > 0) {
+        await Promise.allSettled(
+          guestItems.map((g) =>
+            api.post(`/cart/${g.productId}`, {
+              quantity: g.quantity,
+              ...(g.variantId ? { variantId: g.variantId } : {}),
+            }),
+          ),
+        );
+        clearGuestCart();
+        window.dispatchEvent(new Event('cart-updated'));
+      }
     } catch (err: any) {
       if (sequence !== refreshSequence.current) return;
       if (err?.response?.status === 401) {
@@ -70,11 +85,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         void fetchUser();
       }
     };
+    const onSessionExpired = () => {
+      ++refreshSequence.current;
+      setUser(null);
+      setLoading(false);
+    };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('storage', onStorage);
+    window.addEventListener('medox:session-expired', onSessionExpired);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('storage', onStorage);
+      window.removeEventListener('medox:session-expired', onSessionExpired);
     };
   }, []);
 

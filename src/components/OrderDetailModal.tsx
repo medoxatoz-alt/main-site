@@ -126,7 +126,42 @@ export default function OrderDetailModal({
   // Cancelling (which refunds the customer) is also open to any admin, even on
   // a vendor's order: payments land in the platform's account, so support must
   // be able to refund e.g. a shipped order the seller can no longer cancel.
-  const canCancel = canAct || viewerRole === 'admin';
+  const canCancel =
+    canAct ||
+    viewerRole === 'admin' ||
+    (viewerRole === 'customer' && order.status === 'Approved' && !order.awbCode && !(order as any).shiprocketShipmentId);
+
+  const [returnReason, setReturnReason] = useState('');
+  const [showReturnForm, setShowReturnForm] = useState(false);
+  const [submittingReturn, setSubmittingReturn] = useState(false);
+  const [returnsList, setReturnsList] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!order?.id) return;
+    api.get(`/orders/${order.id}/returns`)
+      .then((res) => setReturnsList(Array.isArray(res.data) ? res.data : []))
+      .catch(() => {});
+  }, [order?.id]);
+
+  const handleRequestReturn = async () => {
+    if (!returnReason.trim()) {
+      toast.error('Please enter a reason for the return.');
+      return;
+    }
+    setSubmittingReturn(true);
+    try {
+      const res = await api.post(`/orders/${order.id}/returns`, { reason: returnReason.trim() });
+      toast.success('Return request submitted.');
+      setShowReturnForm(false);
+      setReturnReason('');
+      setReturnsList((prev) => [...prev, res.data]);
+      onStatusChange?.();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Could not submit return request.');
+    } finally {
+      setSubmittingReturn(false);
+    }
+  };
 
   // For a genuine third-party vendor's order, fetch their store name so the
   // admin never sees a raw Firebase uid in the Vendor Information panel.
@@ -478,18 +513,70 @@ export default function OrderDetailModal({
           </div>
 
           {/* Action Footer */}
-          {(order.status === 'Approved') && (
-            <div className="p-4 border-t border-gray-100 bg-gray-50 flex justify-end gap-3 rounded-b-[2rem] sm:rounded-b-2xl">
-              {canAct && (order.fulfillmentStatus === 'pending' || (viewerRole === 'admin' && ['needs_review', 'running'].includes(order.fulfillmentStatus || ''))) && <button disabled={isUpdating} onClick={handleRetryFulfillment} className="border rounded-xl px-4 py-2">Retry shipment</button>}
-              {canAct && <button disabled={isUpdating} onClick={() => setShowDeliveredConfirm(true)} className="border rounded-xl px-4 py-2">Mark delivered</button>}
-              {canCancel ? (
-                <button
-                  onClick={() => setShowCancelConfirm(true)}
-                  className="px-4 py-2 bg-red-500 text-white hover:bg-red-600 font-bold text-sm rounded-xl transition-all flex items-center gap-1.5"
-                >
-                  <XCircle className="w-4 h-4" /> Cancel Order
-                </button>
-              ) : null}
+          {(order.status === 'Approved' || (viewerRole === 'customer' && order.status === 'Delivered')) && (
+            <div className="p-4 border-t border-gray-100 bg-gray-50 flex flex-col gap-3 rounded-b-[2rem] sm:rounded-b-2xl">
+              {returnsList.length > 0 && (
+                <div className="text-xs text-gray-600 bg-white border border-gray-200 rounded-xl p-3">
+                  <p className="font-semibold text-gray-800 mb-1">Return Requests</p>
+                  {returnsList.map((ret: any) => (
+                    <div key={ret.id} className="flex items-center justify-between py-1">
+                      <span>{ret.reason || 'Return'}</span>
+                      <span className="font-semibold text-gray-900">{ret.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {showReturnForm && viewerRole === 'customer' && order.status === 'Delivered' && (
+                <div className="bg-white border border-gray-200 rounded-xl p-3 flex flex-col gap-2">
+                  <textarea
+                    value={returnReason}
+                    onChange={(e) => setReturnReason(e.target.value)}
+                    placeholder="Describe why you want to return this order (e.g. damaged seal, wrong item)..."
+                    rows={2}
+                    className="w-full text-sm border border-gray-200 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowReturnForm(false)}
+                      className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 bg-white text-gray-700"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submittingReturn}
+                      onClick={handleRequestReturn}
+                      className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-gray-900 text-white disabled:opacity-50"
+                    >
+                      {submittingReturn ? 'Submitting...' : 'Submit Return'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3 flex-wrap">
+                {order.status === 'Approved' && canAct && (order.fulfillmentStatus === 'pending' || (viewerRole === 'admin' && ['needs_review', 'running'].includes(order.fulfillmentStatus || ''))) && <button disabled={isUpdating} onClick={handleRetryFulfillment} className="border rounded-xl px-4 py-2">Retry shipment</button>}
+                {order.status === 'Approved' && canAct && <button disabled={isUpdating} onClick={() => setShowDeliveredConfirm(true)} className="border rounded-xl px-4 py-2">Mark delivered</button>}
+                {order.status === 'Approved' && canCancel ? (
+                  <button
+                    onClick={() => setShowCancelConfirm(true)}
+                    className="px-4 py-2 bg-red-500 text-white hover:bg-red-600 font-bold text-sm rounded-xl transition-all flex items-center gap-1.5"
+                  >
+                    <XCircle className="w-4 h-4" /> Cancel Order
+                  </button>
+                ) : null}
+                {viewerRole === 'customer' && order.status === 'Delivered' && returnsList.length === 0 && !showReturnForm && (
+                  <button
+                    type="button"
+                    onClick={() => setShowReturnForm(true)}
+                    className="px-4 py-2 border border-gray-300 bg-white hover:bg-gray-100 text-gray-900 font-semibold text-sm rounded-xl transition-all"
+                  >
+                    Request Return
+                  </button>
+                )}
+              </div>
             </div>
           )}
 

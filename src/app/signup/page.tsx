@@ -147,11 +147,15 @@ function SignUpContent() {
     setLoading(true);
     try {
       await api.post('/auth/register', { name, email, password });
-      const cred = await signInWithEmailAndPassword(auth, email, password);
-      await sendEmailVerification(cred.user);
-      await signOut(auth);
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email, password);
+        await sendEmailVerification(cred.user);
+        await signOut(auth);
+        toast.success('Account created! Check your email to verify it.');
+      } catch {
+        toast('Account created! Tap resend below if you did not receive the verification email.');
+      }
       setVerificationSent(true);
-      toast.success('Account created! Check your email to verify it.');
     } catch (err: any) {
       toast.error(err.response?.data?.error || 'Registration failed. Please try again.');
     } finally {

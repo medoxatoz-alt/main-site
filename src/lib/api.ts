@@ -11,6 +11,7 @@ const normalizedBaseUrl = rawBaseUrl.endsWith('/api') ? rawBaseUrl : `${rawBaseU
 const api = axios.create({
   baseURL: normalizedBaseUrl,
   withCredentials: true,
+  timeout: 15_000,
 });
 
 // ── Token helpers ─────────────────────────────────────────────────────────────
@@ -79,6 +80,9 @@ api.interceptors.response.use(
     const current = getToken();
     if (error?.response?.status === 401 && ((typeof sent === 'string' && sent === `Bearer ${current}`) || (!sent && !current))) {
       clearToken();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('medox:session-expired'));
+      }
     }
     return Promise.reject(error);
   }

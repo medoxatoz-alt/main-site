@@ -24,7 +24,8 @@ import {
   Navigation,
 } from 'lucide-react';
 import { useState, useEffect, Suspense, useRef } from 'react';
-import api from '@/lib/api';
+import api, { peekCartCount, rememberCartCount } from '@/lib/api';
+import { guestCartCount } from '@/lib/guestCart';
 import toast from 'react-hot-toast';
 import { useIsInApp } from '@/hooks/useIsInApp';
 import { GooglePlayButton, AppStoreButton } from '@/components/AppStoreBadges';
@@ -207,7 +208,7 @@ export default function Navbar({ hideTabBar = false }: { hideTabBar?: boolean } 
   const { user, logout, loading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
-  const [cartCount, setCartCount] = useState(0);
+  const [cartCount, setCartCount] = useState(() => peekCartCount());
   const [cartPulse, setCartPulse] = useState(0);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [location, setLocation] = useState('India');
@@ -312,11 +313,14 @@ export default function Navbar({ hideTabBar = false }: { hideTabBar?: boolean } 
         api.get('/cart')
           .then(res => {
             const totalItems = res.data.reduce((acc: number, item: any) => acc + item.quantity, 0);
+            rememberCartCount(totalItems);
             setCartCount(totalItems);
           })
           .catch(err => console.error('Failed to fetch cart count', err));
       } else {
-        setCartCount(0);
+        const gCount = guestCartCount();
+        rememberCartCount(gCount);
+        setCartCount(gCount);
       }
     };
 

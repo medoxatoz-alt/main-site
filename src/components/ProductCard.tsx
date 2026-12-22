@@ -83,9 +83,14 @@ export default function ProductCard({ product, onAddToCart }: ProductCardProps) 
 
   const isOutOfStock = useMemo(() => {
     if (!product) return true;
-    const stockVal = product.stock !== undefined ? Number(product.stock) : 10;
+    const pVariants = (product as any).variants;
+    if (Array.isArray(pVariants) && pVariants.length > 0) {
+      const totalStock = pVariants.reduce((sum: number, v: any) => sum + (Number(v?.stock) || 0), 0);
+      return totalStock <= 0;
+    }
+    const stockVal = product.stock !== undefined ? Number(product.stock) : 0;
     return stockVal <= 0;
-  }, [product?.stock, product]);
+  }, [product]);
 
   // Cycle through images on hover
   useEffect(() => {
