@@ -7,14 +7,14 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import api, { invalidateProductsCache } from '@/lib/api';
 import toast from 'react-hot-toast';
 import {
-  Loader2, LayoutDashboard, Users, Package, ShoppingBag, BarChart3, XCircle, CreditCard, Store,
+  Loader2, LayoutDashboard, Users, Package, PackageCheck, ShoppingBag, BarChart3, XCircle, CreditCard, Store,
   ArrowLeft, FolderTree, HelpCircle, Image as ImageIcon, Tag, Home, Boxes, UserRound, ExternalLink, ScanBarcode,
 } from 'lucide-react';
 import AddProductModal from '@/components/AddProductModal';
 import VendorsTab from '@/sections/admin/VendorsTab';
 import ProductsTab from '@/sections/admin/ProductsTab';
+import ApproveProductsTab from '@/sections/admin/ApproveProductsTab';
 import OrdersTab from '@/sections/admin/OrdersTab';
-import CommissionsTab from '@/sections/admin/CommissionsTab';
 import AnalyticsTab from '@/sections/admin/AnalyticsTab';
 import EditProductModal from '@/components/EditProductModal';
 import SubcategoriesTab from '@/sections/admin/SubcategoriesTab';
@@ -26,15 +26,17 @@ import CustomersTab from '@/sections/admin/CustomersTab';
 import InventoryTab from '@/sections/admin/InventoryTab';
 import SkuSearchTab from '@/sections/admin/SkuSearchTab';
 import { productStock, LOW_STOCK } from '@/sections/admin/adminUtils';
+import { DashboardShellSkeleton } from '@/components/Skeleton';
+import { MotionTabPanel } from '@/components/MotionPrimitives';
 
 type Tab =
   | 'overview' | 'analytics'
-  | 'all-orders' | 'orders' | 'cancelled-orders' | 'payments' | 'commissions'
-  | 'products' | 'vendor-products' | 'inventory' | 'sku-search' | 'subcategories'
+  | 'all-orders' | 'orders' | 'cancelled-orders'
+  | 'products' | 'approve-products' | 'vendor-products' | 'inventory' | 'sku-search' | 'subcategories'
   | 'customers' | 'vendors'
   | 'coupons' | 'faqs' | 'banners';
 
-interface NavItem { id: Tab; label: string; icon: React.ElementType; badge?: 'vendors' | 'stock' | 'payments' }
+interface NavItem { id: Tab; label: string; icon: React.ElementType; badge?: 'vendors' | 'stock' | 'payments' | 'pendingProducts' }
 
 const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   { title: 'Dashboard', items: [
@@ -45,11 +47,10 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     { id: 'all-orders', label: 'All orders', icon: LayoutDashboard },
     { id: 'orders', label: 'My store orders', icon: ShoppingBag },
     { id: 'cancelled-orders', label: 'Cancelled & refunds', icon: XCircle },
-    { id: 'payments', label: 'Payments', icon: CreditCard },
-    { id: 'commissions', label: 'Commissions', icon: CreditCard },
   ] },
   { title: 'Catalog', items: [
     { id: 'products', label: 'My products', icon: Package },
+    { id: 'approve-products', label: 'Approve products', icon: PackageCheck, badge: 'pendingProducts' },
     { id: 'inventory', label: 'Inventory', icon: Boxes, badge: 'stock' },
     { id: 'sku-search', label: 'SKU lookup', icon: ScanBarcode },
     { id: 'subcategories', label: 'Categories', icon: FolderTree },
@@ -71,9 +72,8 @@ const TAB_TITLES: Partial<Record<Tab, { title: string; sub: string }>> = {
   'all-orders': { title: 'All orders', sub: 'Every order across MedoxAtoZ and sellers' },
   orders: { title: 'My store orders', sub: 'Orders for products MedoxAtoZ sells directly' },
   'cancelled-orders': { title: 'Cancelled & refunds', sub: 'Cancelled orders and their refund status' },
-  commissions: { title: 'Commissions', sub: 'Manage vendor rates and manual settlements' },
-  payments: { title: 'Payments', sub: 'Paid orders (approved and delivered)' },
   products: { title: 'My products', sub: 'Products MedoxAtoZ sells directly' },
+  'approve-products': { title: 'Approve products', sub: 'Review and approve seller-submitted products before they go live' },
   inventory: { title: 'Inventory', sub: 'Stock levels across the whole catalog' },
   'sku-search': { title: 'SKU lookup', sub: 'Scan or type a SKU to find the product and the orders that need it' },
   subcategories: { title: 'Categories', sub: 'Manage sub-categories' },
@@ -167,11 +167,25 @@ function AdminDashboardContent() {
           setCatalog(c); setOrders(o); setVendors(v);
           break;
         }
-        case 'vendors':
-          setVendors((await api.get('/vendors')).data);
+        case 'vendors': {
+          const [vList, cList] = await Promise.all([
+            api.get('/vendors').then((r) => r.data),
+            api.get('/commissions/vendors').then((r) => r.data).catch(() => []),
+          ]);
+          const byUid = new Map((Array.isArray(cList) ? cList : []).map((c: any) => [c.uid, c]));
+          setVendors(
+            (Array.isArray(vList) ? vList : []).map((v: any) => {
+              const fin = byUid.get(v.uid);
+              return fin ? { ...v, ...fin } : v;
+            })
+          );
           break;
+        }
         case 'products':
           setProducts((await api.get(`/products/vendor/${user.uid}`)).data);
+          break;
+        case 'approve-products':
+          setProducts((await api.get('/products/admin/moderation')).data);
           break;
         case 'vendor-products':
           if (selectedVendorId) setProducts((await api.get(`/products/vendor/${selectedVendorId}`)).data);
@@ -181,7 +195,6 @@ function AdminDashboardContent() {
           break;
         case 'all-orders':
         case 'cancelled-orders':
-        case 'payments':
         case 'analytics':
           setOrders((await api.get('/orders')).data);
           break;
@@ -196,8 +209,8 @@ function AdminDashboardContent() {
 
   useEffect(() => { if (user?.role === 'admin') fetchData(); }, [fetchData, user]);
 
-  // Sidebar badges (pending sellers, stock alerts, payment issues) — light, once.
-  const [badges, setBadges] = useState({ vendors: 0, stock: 0, payments: 0 });
+  // Sidebar badges (pending sellers, pending products, stock alerts, payment issues) — light, once.
+  const [badges, setBadges] = useState({ vendors: 0, stock: 0, payments: 0, pendingProducts: 0 });
   const [badgeTick, setBadgeTick] = useState(0);
   useEffect(() => {
     if (user?.role !== 'admin') return;
@@ -205,10 +218,12 @@ function AdminDashboardContent() {
       api.get('/vendors').then((r) => r.data).catch(() => []),
       loadCatalog(),
       api.get('/payments/intents/attention').then((r) => r.data).catch(() => []),
-    ]).then(([v, c, a]) => setBadges({
+      api.get('/products/admin/moderation').then((r) => r.data).catch(() => []),
+    ]).then(([v, c, a, m]) => setBadges({
       vendors: v.filter((x: any) => (x.status || 'pending') === 'pending').length,
       stock: c.filter((p: any) => productStock(p) <= LOW_STOCK).length,
       payments: a.length,
+      pendingProducts: (Array.isArray(m) ? m : []).filter((p: any) => p.isActive === false).length,
     }));
   }, [user, loadCatalog, badgeTick]);
 
@@ -224,6 +239,17 @@ function AdminDashboardContent() {
     try { await api.delete(`/products/${id}`); invalidateProductsCache(); toast.success('Product deleted'); setBadgeTick(t => t + 1); fetchData(); }
     catch { toast.error('Failed to delete product'); }
   };
+  const handleToggleProductApproval = async (id: string, approved: boolean) => {
+    try {
+      await api.patch(`/products/${id}/approval`, { approved });
+      invalidateProductsCache();
+      toast.success(approved ? 'Product approved and published' : 'Product unpublished');
+      setBadgeTick(t => t + 1);
+      fetchData();
+    } catch {
+      toast.error('Failed to update product approval');
+    }
+  };
 
   const go = (tab: Tab) => {
     setActiveTab(tab);
@@ -231,11 +257,7 @@ function AdminDashboardContent() {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-nav-bg flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-gold-primary animate-spin" />
-      </div>
-    );
+    return <DashboardShellSkeleton />;
   }
   if (!user || user.role !== 'admin') return null;
 
@@ -351,6 +373,7 @@ function AdminDashboardContent() {
           </header>
 
           <div className="p-4 lg:p-8 max-w-[1600px]">
+            <MotionTabPanel tabKey={activeTab}>
             {activeTab === 'overview' && (
               <OverviewTab
                 orders={orders} vendors={vendors} products={catalog} attention={attention}
@@ -399,12 +422,22 @@ function AdminDashboardContent() {
                 <ProductsTab
                   products={products} isFetching={isFetching} fetchError={fetchError}
                   onDelete={handleDeleteProduct} onAdd={() => setIsAddModalOpen(true)}
-                  onEdit={(p) => setProductToEdit(p)}
+                  onEdit={activeTab === 'products' ? (p) => setProductToEdit(p) : undefined}
+                  onToggleApproval={handleToggleProductApproval}
                   showAddButton={activeTab === 'products'}
                 />
                 <AddProductModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} onSuccess={() => { setBadgeTick(t => t + 1); fetchData(); }} />
                 <EditProductModal isOpen={!!productToEdit} product={productToEdit} onClose={() => setProductToEdit(null)} onSuccess={() => { setBadgeTick(t => t + 1); fetchData(); }} />
               </>
+            )}
+            {activeTab === 'approve-products' && (
+              <ApproveProductsTab
+                products={products}
+                isFetching={isFetching}
+                fetchError={fetchError}
+                onToggleApproval={handleToggleProductApproval}
+                onDelete={handleDeleteProduct}
+              />
             )}
             {activeTab === 'orders' && (
               <OrdersTab
@@ -431,20 +464,10 @@ function AdminDashboardContent() {
                 emptyMessage="No cancelled orders."
               />
             )}
-            {activeTab === 'payments' && (
-              <OrdersTab
-                orders={orders} isFetching={isFetching} fetchError={fetchError}
-                viewerUid={user.uid} viewerRole="admin"
-                filter={(o) => o.status === 'Delivered' || o.status === 'Approved'}
-                showVendorCol onRefresh={fetchData}
-                title="Payments" icon={<CreditCard className="w-4 h-4 text-emerald-600" />}
-                emptyMessage="No payments found."
-              />
-            )}
-            {activeTab === 'commissions' && <CommissionsTab />}
             {activeTab === 'coupons' && <CouponsTab />}
             {activeTab === 'faqs' && <FaqsTab />}
             {activeTab === 'banners' && <BannersTab />}
+            </MotionTabPanel>
           </div>
         </main>
       </div>
@@ -454,11 +477,7 @@ function AdminDashboardContent() {
 
 export default function AdminDashboard() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-nav-bg flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-gold-primary animate-spin" />
-      </div>
-    }>
+    <Suspense fallback={<DashboardShellSkeleton />}>
       <AdminDashboardContent />
     </Suspense>
   );

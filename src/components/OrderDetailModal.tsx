@@ -1,9 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { AnimatePresence } from 'framer-motion';
 import { X, Package, MapPin, Clock, CheckCircle, XCircle, Truck, ShoppingBag, Store, ExternalLink, Download } from 'lucide-react';
 import ConfirmActionModal from './ConfirmActionModal';
 import VendorProfileModal from './VendorProfileModal';
+import ShiprocketTrackingModal from './ShiprocketTrackingModal';
 import api from '@/lib/api';
 import { PLACEHOLDER_IMAGE_DATA_URL } from '@/lib/format';
 import toast from 'react-hot-toast';
@@ -96,6 +98,7 @@ export default function OrderDetailModal({
   const [showApproveForm, setShowApproveForm] = useState(false);
   const [trackingId, setTrackingId] = useState('');
   const [trackingLink, setTrackingLink] = useState('');
+  const [showTrackingWidget, setShowTrackingWidget] = useState(false);
   const [vendorName, setVendorName] = useState<string | null>(null);
   const [vendorNameLoading, setVendorNameLoading] = useState(false);
   const [invoiceLoading, setInvoiceLoading] = useState(false);
@@ -423,7 +426,7 @@ export default function OrderDetailModal({
                 </section>
               )}
 
-              {order.trackingId && (
+              {(order.trackingId || order.awbCode || order.trackingLink) && (
                 <section className="bg-emerald-50/50 rounded-xl border border-emerald-100 p-4 col-span-1 sm:col-span-2">
                   <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-1.5">
                     <Truck className="w-4 h-4 text-emerald-600" /> Tracking Information
@@ -436,14 +439,13 @@ export default function OrderDetailModal({
                       <p className="font-bold font-mono text-gray-900 mt-0.5">{order.awbCode || order.trackingId}</p>
                     </div>
                     <div>
-                      <a
-                        href={order.trackingLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full sm:w-auto px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition-all cursor-pointer border border-transparent flex items-center justify-center gap-1 text-xs"
+                      <button
+                        type="button"
+                        onClick={() => setShowTrackingWidget(true)}
+                        className="w-full sm:w-auto px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition-all cursor-pointer border border-transparent flex items-center justify-center gap-1.5 text-xs"
                       >
-                        Track Shipment <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
+                        <Truck className="w-3.5 h-3.5" /> Track Order
+                      </button>
                     </div>
                   </div>
                 </section>
@@ -629,6 +631,21 @@ export default function OrderDetailModal({
           onClose={() => setViewVendorUid(null)}
         />
       )}
+
+      <AnimatePresence>
+        {showTrackingWidget && (
+          <ShiprocketTrackingModal
+            orderDbId={order.id}
+            orderId={order.orderId}
+            awbCode={order.awbCode}
+            trackingId={order.trackingId}
+            trackingLink={order.trackingLink}
+            courierName={order.courierName}
+            orderStatus={order.status}
+            onClose={() => setShowTrackingWidget(false)}
+          />
+        )}
+      </AnimatePresence>
     </>
   );
 }

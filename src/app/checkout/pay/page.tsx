@@ -128,7 +128,8 @@ function PayContent() {
   const session = params.get('session');
   const mode = params.get('mode');
   const order = params.get('order');
-  const formattedAmount = formatINR(params.get('amount'));
+  const [serverAmount, setServerAmount] = useState<string | null>(null);
+  const formattedAmount = formatINR(serverAmount);
 
   const validPayUrl = Boolean(payUrlParam && /^https:\/\/pay\.medoxatoz\.com\/c\/[A-Za-z0-9_-]{32,128}$/.test(payUrlParam));
   const validLink = Boolean(linkUrl && /^https:\/\/([a-z0-9-]+\.)?cashfree\.com\//i.test(linkUrl));
@@ -140,6 +141,19 @@ function PayContent() {
   const [gateway, setGateway] = useState<Gateway | null>(null);
   const [showRecoveryAction, setShowRecoveryAction] = useState(false);
   const [confirmedOrderIds, setConfirmedOrderIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!user || !order || !/^[A-Za-z0-9_-]{1,64}$/.test(order)) return;
+    let active = true;
+    api.get(`/payments/cashfree/summary/${encodeURIComponent(order)}`)
+      .then((res) => {
+        if (active && res.data?.totalAmount != null) {
+          setServerAmount(String(res.data.totalAmount));
+        }
+      })
+      .catch(() => { /* Keep amount hidden if unauthenticated or unavailable */ });
+    return () => { active = false; };
+  }, [user, order]);
 
   const handoffDispatched = useRef(false);
   const checkoutBusy = useRef(false);

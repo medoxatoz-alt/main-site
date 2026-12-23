@@ -8,6 +8,7 @@ import {
   AlertTriangle, Store, PackageX, PackageMinus, Truck, CreditCard, RefreshCw, ChevronRight, CheckCircle2, Loader2,
 } from 'lucide-react';
 import api from '@/lib/api';
+import { StatGridSkeleton, Skeleton } from '@/components/Skeleton';
 import {
   inr, inrCompact, RANGES, RangeKey, DAY_MS, orderTime, isSale, startOfDay, inRange, pctChange,
   shortDate, relTime, productStock, LOW_STOCK,
@@ -325,10 +326,14 @@ export default function OverviewTab({ orders, vendors, products, attention, isFe
   if (isFetching && orders.length === 0) {
     return (
       <div className="space-y-6">
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-          {Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-[124px] rounded-2xl bg-white border border-line animate-pulse" />)}
+        <StatGridSkeleton count={4} />
+        <div className="bg-white rounded-2xl border border-line p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <Skeleton className="h-5 w-36 rounded" />
+            <Skeleton className="h-6 w-24 rounded" />
+          </div>
+          <Skeleton className="h-[220px] w-full rounded-xl" />
         </div>
-        <div className="h-[300px] rounded-2xl bg-white border border-line animate-pulse" />
       </div>
     );
   }

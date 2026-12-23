@@ -1,13 +1,15 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useState } from 'react';
 import Navbar from '@/components/Navbar';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
-import { ChevronRight, Package } from 'lucide-react';
+import { ChevronRight, Package, Truck } from 'lucide-react';
+import { AnimatePresence } from 'framer-motion';
 import { Skeleton } from '@/components/Skeleton';
 import OrderDetailModal from '@/components/OrderDetailModal';
+import ShiprocketTrackingModal from '@/components/ShiprocketTrackingModal';
 import Pagination from '@/components/Pagination';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
@@ -26,6 +28,7 @@ export default function MyOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
+  const [trackingOrder, setTrackingOrder] = useState<any | null>(null);
   const router = useRouter();
 
   const [navHeight, setNavHeight] = useState(112);
@@ -180,8 +183,28 @@ export default function MyOrdersPage() {
                           <span className="mx-1.5">·</span>#{order.orderId}
                         </p>
                       </div>
-                      <div className="text-right shrink-0">
+                      <div className="text-right shrink-0 flex flex-col items-end gap-1.5">
                         <div className="text-[15px] font-semibold text-ink tabular-nums">₹{Number(order.totalAmount).toLocaleString('en-IN')}</div>
+                        {(order.trackingLink || order.awbCode || order.trackingId) && (
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setTrackingOrder(order);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setTrackingOrder(order);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11.5px] font-semibold transition-colors cursor-pointer"
+                          >
+                            <Truck className="w-3 h-3" /> Track Order
+                          </span>
+                        )}
                       </div>
                       <ChevronRight className="w-5 h-5 text-gray-300 shrink-0" />
                     </div>
@@ -201,6 +224,21 @@ export default function MyOrdersPage() {
           onClose={() => setSelectedOrder(null)}
         />
       )}
+
+      <AnimatePresence>
+        {trackingOrder && (
+          <ShiprocketTrackingModal
+            orderDbId={trackingOrder.id}
+            orderId={trackingOrder.orderId}
+            awbCode={trackingOrder.awbCode}
+            trackingId={trackingOrder.trackingId}
+            trackingLink={trackingOrder.trackingLink}
+            courierName={trackingOrder.courierName}
+            orderStatus={trackingOrder.status}
+            onClose={() => setTrackingOrder(null)}
+          />
+        )}
+      </AnimatePresence>
     </main>
   );
 }

@@ -9,6 +9,7 @@ import OfflineOverlay from '@/components/OfflineOverlay';
 import ExitConfirmationModal from '@/components/ExitConfirmationModal';
 import HelpSectionModal from '@/components/HelpSectionModal';
 import PageMotion from '@/components/PageMotion';
+import { MotionProvider } from '@/components/MotionPrimitives';
 
 
 export const metadata: Metadata = {
@@ -110,7 +111,8 @@ export default function RootLayout({
         />
       </head>
       <body className="inter-font" style={{ display: 'flex', flexDirection: 'column', minHeight: '100dvh' }}>
-        <AuthProvider>
+        <MotionProvider>
+          <AuthProvider>
           <ServiceWorkerRegistrar />
           <PageMotion />
           <Toaster
@@ -137,7 +139,8 @@ export default function RootLayout({
           <HelpSectionModal />
           {children}
           <ConditionalFooter />
-        </AuthProvider>
+          </AuthProvider>
+        </MotionProvider>
       </body>
     </html>
   );

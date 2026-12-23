@@ -5,6 +5,7 @@ import { X, Building2, Phone, Mail, FileText, MapPin, Calendar, Shield, ShieldCh
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
 import { formatAddress } from '@/lib/format';
+import { DetailDrawerSkeleton } from '@/components/Skeleton';
 
 // Only ever render primitives -- a stray object in a vendor record must not
 // crash the modal ("Objects are not valid as a React child").
@@ -105,20 +106,7 @@ export default function VendorProfileModal({
         {/* Content */}
         <div className="p-6 overflow-y-auto flex-1">
           {loading ? (
-            <div className="space-y-4 py-4">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-gray-150 rounded-xl animate-pulse" />
-                <div className="space-y-2 flex-1">
-                  <div className="h-4 bg-gray-150 rounded w-2/3 animate-pulse" />
-                  <div className="h-3 bg-gray-150 rounded w-1/2 animate-pulse" />
-                </div>
-              </div>
-              <div className="space-y-3 pt-4 border-t border-gray-100">
-                <div className="h-10 bg-gray-100 rounded-xl w-full animate-pulse" />
-                <div className="h-10 bg-gray-100 rounded-xl w-full animate-pulse" />
-                <div className="h-16 bg-gray-100 rounded-xl w-full animate-pulse" />
-              </div>
-            </div>
+            <DetailDrawerSkeleton />
           ) : error ? (
             <div className="text-center py-6">
               <div className="w-12 h-12 rounded-full bg-red-100 text-red-650 flex items-center justify-center mx-auto mb-3">

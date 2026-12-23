@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { getCategoriesCached } from '@/lib/api';
-import { Plus, Trash2, Package } from 'lucide-react';
+import { Plus, Trash2, Package, CheckCircle, EyeOff } from 'lucide-react';
 import PaginationBar from '@/components/PaginationBar';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
@@ -16,7 +16,10 @@ interface ProductsTabProps {
   onDelete: (id: string) => void;
   onAdd: () => void;
   onEdit?: (product: any) => void;
+  onToggleApproval?: (id: string, approved: boolean) => void;
   showAddButton?: boolean;
+  canAdd?: boolean;
+  addBlockedReason?: string;
 }
 
 function SkeletonRow() {
@@ -31,7 +34,18 @@ function SkeletonRow() {
   );
 }
 
-export default function ProductsTab({ products, isFetching, fetchError, onDelete, onAdd, onEdit, showAddButton = true }: ProductsTabProps) {
+export default function ProductsTab({
+  products,
+  isFetching,
+  fetchError,
+  onDelete,
+  onAdd,
+  onEdit,
+  onToggleApproval,
+  showAddButton = true,
+  canAdd = true,
+  addBlockedReason,
+}: ProductsTabProps) {
   const { page, setPage, totalPages, slice, total } = usePagination(products, 10);
   const [productToDelete, setProductToDelete] = useState<any | null>(null);
   
@@ -56,10 +70,16 @@ export default function ProductsTab({ products, isFetching, fetchError, onDelete
   return (
     <div className="space-y-4">
       {showAddButton && (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {!canAdd && addBlockedReason && (
+            <span className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg">
+              {addBlockedReason}
+            </span>
+          )}
           <button
             onClick={onAdd}
-            className="flex items-center gap-2 px-5 py-2.5 bg-gold-primary hover:bg-gold-hover text-text-main font-bold rounded-xl transition-all shadow-md hover:shadow-lg active:scale-[0.98] cursor-pointer text-sm"
+            disabled={!canAdd}
+            className="flex items-center gap-2 px-5 py-2.5 bg-gold-primary hover:bg-gold-hover text-text-main font-bold rounded-xl transition-all shadow-md hover:shadow-lg active:scale-[0.98] cursor-pointer text-sm disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none"
           >
             <Plus className="w-4 h-4" /> Add Product
           </button>
@@ -84,6 +104,7 @@ export default function ProductsTab({ products, isFetching, fetchError, onDelete
               <th className="py-3 px-5 font-semibold text-gray-400 text-xs uppercase tracking-wider">Image</th>
               <th className="py-3 px-5 font-semibold text-gray-400 text-xs uppercase tracking-wider">Product</th>
               <th className="py-3 px-5 font-semibold text-gray-400 text-xs uppercase tracking-wider">Category</th>
+              <th className="py-3 px-5 font-semibold text-gray-400 text-xs uppercase tracking-wider">Status</th>
               <th className="py-3 px-5 font-semibold text-gray-400 text-xs uppercase tracking-wider">Price</th>
               <th className="py-3 px-5 font-semibold text-gray-400 text-xs uppercase tracking-wider text-right">Action</th>
             </tr>
@@ -92,12 +113,13 @@ export default function ProductsTab({ products, isFetching, fetchError, onDelete
             {isFetching ? (
               Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} />)
             ) : fetchError ? (
-              <tr><td colSpan={5}><ErrorState message="Failed to load products." /></td></tr>
+              <tr><td colSpan={6}><ErrorState message="Failed to load products." /></td></tr>
             ) : products.length === 0 ? (
-              <tr><td colSpan={5}><EmptyState message="No products yet. Add your first!" /></td></tr>
+              <tr><td colSpan={6}><EmptyState message="No products yet. Add your first!" /></td></tr>
             ) : (
               slice.map(p => {
                 const imgSrc = Array.isArray(p.images) ? p.images[0] : (p.thumbnail || p.image || '');
+                const isApproved = p.isActive !== false;
                 const price = typeof p.price === 'string' ? parseFloat(p.price.replace(/,/g, '')) : Number(p.price);
                 return (
                   <tr key={p.id} className="border-b border-gray-50 hover:bg-amber-50/20 transition-colors group">
@@ -121,8 +143,31 @@ export default function ProductsTab({ products, isFetching, fetchError, onDelete
                         )}
                       </div>
                     </td>
+                    <td className="py-3.5 px-5">
+                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                        isApproved
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-amber-50 text-amber-700 border-amber-200'
+                      }`}>
+                        {isApproved ? 'Approved' : 'Pending Approval'}
+                      </span>
+                    </td>
                     <td className="py-3.5 px-5 font-bold text-gray-900">₹{price.toLocaleString('en-IN')}</td>
                     <td className="py-3.5 px-5 text-right flex justify-end gap-2">
+                      {onToggleApproval && (
+                        <button
+                          onClick={() => onToggleApproval(p.id, !isApproved)}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                            isApproved
+                              ? 'text-amber-700 bg-amber-50 hover:bg-amber-100'
+                              : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                          }`}
+                          title={isApproved ? 'Unpublish product' : 'Approve product'}
+                        >
+                          {isApproved ? <EyeOff className="w-3.5 h-3.5" /> : <CheckCircle className="w-3.5 h-3.5" />}
+                          {isApproved ? 'Unpublish' : 'Approve'}
+                        </button>
+                      )}
                       {onEdit && (
                         <button
                           onClick={() => onEdit(p)}

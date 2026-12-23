@@ -14,8 +14,9 @@ export function Skeleton({
 }) {
   return (
     <div
+      aria-hidden="true"
       style={style}
-      className={`relative overflow-hidden bg-gray-100 rounded-md before:absolute before:inset-0 before:animate-shimmer before:bg-gradient-to-r before:from-transparent before:via-white/70 before:to-transparent ${className}`}
+      className={`relative overflow-hidden bg-gray-200/75 rounded-md before:absolute before:inset-0 before:animate-shimmer before:bg-gradient-to-r before:from-transparent before:via-white/80 before:to-transparent ${className}`}
     />
   );
 }
@@ -133,6 +134,115 @@ export function CartItemSkeleton() {
           <Skeleton className="h-6 w-6 rounded-full" />
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * KPI / Balance Stat Grid Skeleton
+ */
+export function StatGridSkeleton({ count = 4 }: { count?: number }) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="bg-white rounded-2xl border border-line p-5">
+          <div className="flex items-center justify-between">
+            <Skeleton className="h-3.5 w-24 rounded" />
+            <Skeleton className="w-8 h-8 rounded-lg" />
+          </div>
+          <Skeleton className="h-7 w-32 rounded-lg mt-3" />
+          <Skeleton className="h-3 w-28 rounded mt-2.5" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Reusable Table Skeleton for Admin and Vendor dashboards
+ */
+export function TableSkeleton({
+  rows = 5,
+  cols = 5,
+}: {
+  rows?: number;
+  cols?: number;
+}) {
+  return (
+    <div className="bg-white rounded-2xl border border-line overflow-hidden">
+      <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-4">
+        <Skeleton className="h-5 w-40 rounded" />
+        <Skeleton className="h-9 w-56 rounded-lg" />
+      </div>
+      <div className="divide-y divide-gray-100">
+        {Array.from({ length: rows }).map((_, r) => (
+          <div key={r} className="px-5 py-4 flex items-center gap-4">
+            {Array.from({ length: cols }).map((_, c) => (
+              <Skeleton
+                key={c}
+                className={`h-4 rounded ${c === 0 ? 'w-1/4' : c === cols - 1 ? 'w-20 ml-auto' : 'flex-1'}`}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Detail Drawer / Modal Skeleton (for Vendor Detail Drawer, Vendor Profile, etc.)
+ */
+export function DetailDrawerSkeleton() {
+  return (
+    <div className="space-y-5 p-1">
+      <div className="flex items-center gap-4">
+        <Skeleton className="w-14 h-14 rounded-2xl shrink-0" />
+        <div className="space-y-2 flex-1">
+          <Skeleton className="h-5 w-48 rounded" />
+          <Skeleton className="h-4 w-28 rounded-full" />
+        </div>
+      </div>
+      <StatGridSkeleton count={4} />
+      <div className="space-y-3 pt-2">
+        <Skeleton className="h-12 w-full rounded-xl" />
+        <Skeleton className="h-12 w-full rounded-xl" />
+        <Skeleton className="h-20 w-full rounded-xl" />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Full-page Dashboard Shell Skeleton (replaces plain spinner on auth hydration)
+ */
+export function DashboardShellSkeleton() {
+  return (
+    <div className="min-h-screen flex bg-page">
+      <aside className="hidden lg:flex w-64 shrink-0 bg-nav-bg flex-col p-5 gap-6">
+        <div className="flex items-center gap-2.5 pb-4 border-b border-white/10">
+          <div className="w-8 h-8 rounded-lg bg-white/10 animate-pulse" />
+          <div className="space-y-1.5">
+            <div className="h-3.5 w-24 bg-white/15 rounded animate-pulse" />
+            <div className="h-2.5 w-16 bg-white/10 rounded animate-pulse" />
+          </div>
+        </div>
+        <div className="space-y-3">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="h-8 w-full bg-white/[0.06] rounded-lg animate-pulse" />
+          ))}
+        </div>
+      </aside>
+      <main className="flex-1 min-w-0">
+        <div className="h-16 bg-white border-b border-line px-6 flex items-center justify-between">
+          <Skeleton className="h-5 w-36 rounded" />
+          <Skeleton className="h-9 w-28 rounded-lg" />
+        </div>
+        <div className="p-4 lg:p-8 space-y-6 max-w-[1600px]">
+          <StatGridSkeleton count={4} />
+          <TableSkeleton rows={6} cols={5} />
+        </div>
+      </main>
     </div>
   );
 }
