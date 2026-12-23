@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { getCategoriesCached } from '@/lib/api';
-import { Plus, Trash2, Package, CheckCircle, EyeOff } from 'lucide-react';
+import { Plus, Archive, RotateCcw, Package, CheckCircle, EyeOff } from 'lucide-react';
 import PaginationBar from '@/components/PaginationBar';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
@@ -14,6 +14,7 @@ interface ProductsTabProps {
   isFetching: boolean;
   fetchError: boolean;
   onDelete: (id: string) => void;
+  onRestore?: (id: string) => void;
   onAdd: () => void;
   onEdit?: (product: any) => void;
   onToggleApproval?: (id: string, approved: boolean) => void;
@@ -39,6 +40,7 @@ export default function ProductsTab({
   isFetching,
   fetchError,
   onDelete,
+  onRestore,
   onAdd,
   onEdit,
   onToggleApproval,
@@ -120,6 +122,7 @@ export default function ProductsTab({
               slice.map(p => {
                 const imgSrc = Array.isArray(p.images) ? p.images[0] : (p.thumbnail || p.image || '');
                 const isApproved = p.isActive !== false;
+                const isArchived = Boolean(p.archivedAt);
                 const price = typeof p.price === 'string' ? parseFloat(p.price.replace(/,/g, '')) : Number(p.price);
                 return (
                   <tr key={p.id} className="border-b border-gray-50 hover:bg-amber-50/20 transition-colors group">
@@ -145,16 +148,18 @@ export default function ProductsTab({
                     </td>
                     <td className="py-3.5 px-5">
                       <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                        isApproved
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-amber-50 text-amber-700 border-amber-200'
+                        isArchived
+                          ? 'bg-gray-100 text-gray-700 border-gray-300'
+                          : isApproved
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200'
                       }`}>
-                        {isApproved ? 'Approved' : 'Pending Approval'}
+                        {isArchived ? 'Archived' : isApproved ? 'Approved' : 'Pending Approval'}
                       </span>
                     </td>
                     <td className="py-3.5 px-5 font-bold text-gray-900">₹{price.toLocaleString('en-IN')}</td>
                     <td className="py-3.5 px-5 text-right flex justify-end gap-2">
-                      {onToggleApproval && (
+                      {onToggleApproval && !isArchived && (
                         <button
                           onClick={() => onToggleApproval(p.id, !isApproved)}
                           className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
@@ -179,13 +184,25 @@ export default function ProductsTab({
                           </svg>
                         </button>
                       )}
-                      <button
-                        onClick={() => setProductToDelete(p)}
-                        className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all cursor-pointer opacity-0 group-hover:opacity-100"
-                        title="Delete product"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {isArchived ? (
+                        onRestore && (
+                          <button
+                            onClick={() => onRestore(p.id)}
+                            className="px-2.5 py-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            title="Restore archived product"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" /> Restore
+                          </button>
+                        )
+                      ) : (
+                        <button
+                          onClick={() => setProductToDelete(p)}
+                          className="p-2 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all cursor-pointer opacity-0 group-hover:opacity-100"
+                          title="Archive product"
+                        >
+                          <Archive className="w-4 h-4" />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -199,23 +216,23 @@ export default function ProductsTab({
 
       {productToDelete && (
         <ConfirmActionModal
-          title="Delete Product?"
+          title="Archive Product?"
           description={`Product: ${productToDelete.title}`}
-          warningText="⚠️ This action is permanent and cannot be undone."
+          warningText="Archiving removes this product from the storefront while preserving all historical data."
           warningPoints={[
-            "The product will be permanently removed from the catalog.",
-            "Customers will no longer be able to view or purchase this product.",
-            "This action cannot be reverted."
+            "Historical orders, invoices, returns, and financial records remain intact.",
+            "Customers will no longer see or purchase this product in new checkouts.",
+            "You can restore this product later (subject to admin approval rules)."
           ]}
-          confirmWord="CONFIRM"
-          actionButtonLabel="Delete Product"
-          actionButtonLabelAnyway="Delete Anyway"
+          confirmWord="ARCHIVE"
+          actionButtonLabel="Archive Product"
+          actionButtonLabelAnyway="Archive Anyway"
           onConfirm={() => {
             onDelete(productToDelete.id);
             setProductToDelete(null);
           }}
           onCancel={() => setProductToDelete(null)}
-          variant="danger"
+          variant="warning"
         />
       )}
     </div>

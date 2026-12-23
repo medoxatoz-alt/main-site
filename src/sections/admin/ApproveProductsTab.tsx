@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CheckCircle, Eye, PackageCheck, Search, Trash2, X, XCircle } from 'lucide-react';
+import { Archive, CheckCircle, Eye, PackageCheck, RotateCcw, Search, X, XCircle } from 'lucide-react';
 import PaginationBar from '@/components/PaginationBar';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
@@ -17,6 +17,7 @@ interface ApproveProductsTabProps {
   fetchError: boolean;
   onToggleApproval: (id: string, approved: boolean) => Promise<void> | void;
   onDelete: (id: string) => void;
+  onRestore?: (id: string) => void;
 }
 
 function SkeletonRow() {
@@ -45,24 +46,27 @@ export default function ApproveProductsTab({
   fetchError,
   onToggleApproval,
   onDelete,
+  onRestore,
 }: ApproveProductsTabProps) {
-  const [filter, setFilter] = useState<'pending' | 'approved' | 'all'>('pending');
+  const [filter, setFilter] = useState<'pending' | 'approved' | 'archived' | 'all'>('pending');
   const [query, setQuery] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [previewProduct, setPreviewProduct] = useState<any | null>(null);
   const [productToDelete, setProductToDelete] = useState<any | null>(null);
 
   const pendingCount = useMemo(
-    () => products.filter((p) => p.isActive === false).length,
+    () => products.filter((p) => !p.archivedAt && p.isActive === false).length,
     [products]
   );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return products.filter((p) => {
-      const approved = p.isActive !== false;
-      if (filter === 'pending' && approved) return false;
+      const archived = Boolean(p.archivedAt);
+      const approved = !archived && p.isActive !== false;
+      if (filter === 'pending' && (archived || approved)) return false;
       if (filter === 'approved' && !approved) return false;
+      if (filter === 'archived' && !archived) return false;
       if (!q) return true;
       const hay = `${p.title || ''} ${p.brand || ''} ${p.vendorName || ''} ${p.vendorEmail || ''}`.toLowerCase();
       return hay.includes(q);
@@ -103,6 +107,7 @@ export default function ApproveProductsTab({
             {([
               { id: 'pending', label: `Pending (${pendingCount})` },
               { id: 'approved', label: 'Approved' },
+              { id: 'archived', label: 'Archived' },
               { id: 'all', label: 'All' },
             ] as const).map((item) => (
               <button
@@ -160,7 +165,8 @@ export default function ApproveProductsTab({
             slice.map((p) => {
               const imgSrc = Array.isArray(p.images) ? p.images[0] : (p.thumbnail || p.image || '');
               const price = typeof p.price === 'string' ? parseFloat(p.price.replace(/,/g, '')) : Number(p.price || 0);
-              const isApproved = p.isActive !== false;
+              const isArchived = Boolean(p.archivedAt);
+              const isApproved = !isArchived && p.isActive !== false;
               const isBusy = busyId === p.id;
               return (
                 <tr
@@ -189,11 +195,13 @@ export default function ApproveProductsTab({
                   </td>
                   <td className="py-3.5 px-5">
                     <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                      isApproved
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                      isArchived
+                        ? 'bg-gray-100 text-gray-700 border-gray-300'
+                        : isApproved
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-amber-50 text-amber-700 border-amber-200'
                     }`}>
-                      {isApproved ? 'Approved' : 'Pending Approval'}
+                      {isArchived ? 'Archived' : isApproved ? 'Approved' : 'Pending Approval'}
                     </span>
                   </td>
                   <td className="py-3.5 px-5" onClick={(e) => e.stopPropagation()}>
@@ -205,7 +213,7 @@ export default function ApproveProductsTab({
                       >
                         <Eye className="w-4 h-4" />
                       </button>
-                      {!isApproved ? (
+                      {!isArchived && (!isApproved ? (
                         <button
                           disabled={isBusy}
                           onClick={() => handleApproval(p.id, true)}
@@ -221,14 +229,26 @@ export default function ApproveProductsTab({
                         >
                           <XCircle className="w-3.5 h-3.5" /> Reject
                         </button>
+                      ))}
+                      {isArchived ? (
+                        onRestore && (
+                          <button
+                            onClick={() => onRestore(p.id)}
+                            className="px-2.5 py-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            title="Restore archived product"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" /> Restore
+                          </button>
+                        )
+                      ) : (
+                        <button
+                          onClick={() => setProductToDelete(p)}
+                          className="p-2 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer"
+                          title="Archive product"
+                        >
+                          <Archive className="w-4 h-4" />
+                        </button>
                       )}
-                      <button
-                        onClick={() => setProductToDelete(p)}
-                        className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                        title="Delete product"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
                     </div>
                   </td>
                 </tr>
@@ -358,22 +378,23 @@ export default function ApproveProductsTab({
 
       {productToDelete && (
         <ConfirmActionModal
-          title="Delete Product?"
+          title="Archive Product?"
           description={`Product: ${productToDelete.title}`}
-          warningText="This action is permanent and cannot be undone."
+          warningText="Archiving removes this product from the storefront while preserving all historical data."
           warningPoints={[
-            'The product will be permanently removed from the catalog.',
-            'Customers will no longer be able to view or purchase this product.',
+            'Historical orders, invoices, returns, and financial records remain intact.',
+            'Customers will no longer see or purchase this product in new checkouts.',
+            'You can restore this product later (preserving its admin approval status).',
           ]}
-          confirmWord="CONFIRM"
-          actionButtonLabel="Delete Product"
-          actionButtonLabelAnyway="Delete Anyway"
+          confirmWord="ARCHIVE"
+          actionButtonLabel="Archive Product"
+          actionButtonLabelAnyway="Archive Anyway"
           onConfirm={() => {
             onDelete(productToDelete.id);
             setProductToDelete(null);
           }}
           onCancel={() => setProductToDelete(null)}
-          variant="danger"
+          variant="warning"
         />
       )}
     </div>

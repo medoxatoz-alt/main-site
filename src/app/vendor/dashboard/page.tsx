@@ -130,11 +130,21 @@ export default function VendorDashboard() {
 
   const handleDeleteProduct = async (id: string) => {
     try {
-      await api.delete(`/products/${id}`);
-      toast.success('Product deleted.');
+      await api.post(`/products/${id}/archive`);
+      toast.success('Product archived.');
       fetchData();
     } catch {
-      toast.error('Failed to delete product.');
+      toast.error('Failed to archive product.');
+    }
+  };
+
+  const handleRestoreProduct = async (id: string) => {
+    try {
+      await api.post(`/products/${id}/restore`);
+      toast.success('Product restored.');
+      fetchData();
+    } catch {
+      toast.error('Failed to restore product.');
     }
   };
 
@@ -313,6 +323,7 @@ export default function VendorDashboard() {
                   isFetching={isFetching}
                   fetchError={fetchError}
                   onDelete={handleDeleteProduct}
+                  onRestore={handleRestoreProduct}
                   onAdd={() => setIsAddModalOpen(true)}
                   onEdit={(p) => setProductToEdit(p)}
                   canAdd={setupStatus ? setupStatus.canAddProducts : false}

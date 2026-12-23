@@ -223,7 +223,7 @@ function AdminDashboardContent() {
       vendors: v.filter((x: any) => (x.status || 'pending') === 'pending').length,
       stock: c.filter((p: any) => productStock(p) <= LOW_STOCK).length,
       payments: a.length,
-      pendingProducts: (Array.isArray(m) ? m : []).filter((p: any) => p.isActive === false).length,
+      pendingProducts: (Array.isArray(m) ? m : []).filter((p: any) => !p.archivedAt && p.isActive === false).length,
     }));
   }, [user, loadCatalog, badgeTick]);
 
@@ -236,8 +236,12 @@ function AdminDashboardContent() {
     catch { toast.error('Failed to reject seller'); }
   };
   const handleDeleteProduct = async (id: string) => {
-    try { await api.delete(`/products/${id}`); invalidateProductsCache(); toast.success('Product deleted'); setBadgeTick(t => t + 1); fetchData(); }
-    catch { toast.error('Failed to delete product'); }
+    try { await api.post(`/products/${id}/archive`); invalidateProductsCache(); toast.success('Product archived'); setBadgeTick(t => t + 1); fetchData(); }
+    catch { toast.error('Failed to archive product'); }
+  };
+  const handleRestoreProduct = async (id: string) => {
+    try { await api.post(`/products/${id}/restore`); invalidateProductsCache(); toast.success('Product restored'); setBadgeTick(t => t + 1); fetchData(); }
+    catch { toast.error('Failed to restore product'); }
   };
   const handleToggleProductApproval = async (id: string, approved: boolean) => {
     try {
@@ -421,7 +425,7 @@ function AdminDashboardContent() {
               <>
                 <ProductsTab
                   products={products} isFetching={isFetching} fetchError={fetchError}
-                  onDelete={handleDeleteProduct} onAdd={() => setIsAddModalOpen(true)}
+                  onDelete={handleDeleteProduct} onRestore={handleRestoreProduct} onAdd={() => setIsAddModalOpen(true)}
                   onEdit={activeTab === 'products' ? (p) => setProductToEdit(p) : undefined}
                   onToggleApproval={handleToggleProductApproval}
                   showAddButton={activeTab === 'products'}
@@ -437,6 +441,7 @@ function AdminDashboardContent() {
                 fetchError={fetchError}
                 onToggleApproval={handleToggleProductApproval}
                 onDelete={handleDeleteProduct}
+                onRestore={handleRestoreProduct}
               />
             )}
             {activeTab === 'orders' && (

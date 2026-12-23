@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useRef, useState } from 'react';
 import { displayContact, formatAddress } from '@/lib/format';
@@ -7,7 +7,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Loader2, ChevronRight, Heart, MapPin, Phone, Trash2, Plus, Package, Edit3, X, CheckCircle2, HelpCircle, Shield, LogOut } from 'lucide-react';
+import { Loader2, ChevronRight, Heart, MapPin, Phone, Trash2, Plus, Package, Edit3, X, CheckCircle2, HelpCircle, Shield, LogOut, AlertTriangle } from 'lucide-react';
 import Sheet from '@/components/ui/Sheet';
 import { Skeleton } from '@/components/Skeleton';
 import ErrorState from '@/components/ErrorState';
@@ -63,6 +63,10 @@ export default function Account() {
   const { detect: detectAddrLocation, detecting: detectingAddrLoc } = useGeolocatedAddress({ onError: (msg) => toast.error(msg) });
   const [pincodeLoading, setPincodeLoading] = useState(false);
   const [exitConfirmEnabled, setExitConfirmEnabled] = useState(true);
+  const [showDeleteSheet, setShowDeleteSheet] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -291,6 +295,29 @@ export default function Account() {
     router.push('/');
   };
 
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (deleteConfirmText.trim() !== 'DELETE') {
+      toast.error('Please type DELETE to confirm.');
+      return;
+    }
+    setDeletingAccount(true);
+    try {
+      await api.post('/auth/account/delete', {
+        confirmText: 'DELETE',
+        ...(deletePassword ? { password: deletePassword } : {}),
+      });
+      toast.success('Your account has been deleted.');
+      setShowDeleteSheet(false);
+      await logout();
+      router.replace('/');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Could not delete account. Please sign in again and retry.');
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
+
   if (authLoading || loading) {
     return (
       <main className="min-h-screen bg-page">
@@ -431,10 +458,103 @@ export default function Account() {
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-line overflow-hidden">
+        <div className="bg-white rounded-2xl border border-line divide-y divide-line overflow-hidden">
           <Row icon={LogOut} title="Sign out" onClick={handleLogout} tone="danger" />
+          {user.role !== 'admin' && (
+            <Row
+              icon={Trash2}
+              title="Delete account"
+              subtitle="Permanently delete or close your account"
+              onClick={() => {
+                setDeleteConfirmText('');
+                setDeletePassword('');
+                setShowDeleteSheet(true);
+              }}
+              tone="danger"
+            />
+          )}
         </div>
       </div>
+
+      {/* Delete Account Sheet */}
+      <Sheet
+        open={showDeleteSheet}
+        onClose={() => !deletingAccount && setShowDeleteSheet(false)}
+        side="bottom"
+        label="Delete account"
+        className="sm:max-w-lg sm:mx-auto sm:bottom-6 sm:rounded-[20px]"
+      >
+        <div data-sheet-handle className="px-5 pt-1 pb-3 flex items-center justify-between touch-none">
+          <h3 className="text-[17px] font-semibold text-ink flex items-center gap-2">
+            <AlertTriangle className="w-5 h-5 text-red-600" /> Delete account
+          </h3>
+          <button
+            onClick={() => !deletingAccount && setShowDeleteSheet(false)}
+            aria-label="Close"
+            className="pressable -mr-2 w-10 h-10 grid place-items-center rounded-full text-gray-500 hover:bg-gray-100 border-none bg-transparent"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <form onSubmit={handleDeleteAccount} className="px-5 pb-6 space-y-4 overflow-y-auto overscroll-contain">
+          <div className="rounded-xl bg-red-50 border border-red-200 p-3.5 text-[13px] text-red-900 space-y-1.5 leading-relaxed">
+            <p className="font-semibold">What happens when you delete your account:</p>
+            <ul className="list-disc pl-4 space-y-1 text-[12.5px]">
+              <li>Your login credentials, saved addresses, cart, and wishlist are permanently removed or anonymized.</li>
+              <li>Active orders and pending refunds continue processing normally.</li>
+              <li>Invoices, order history, and tax/financial records are preserved as required by Indian law.</li>
+              {user.role === 'vendor' && (
+                <li>Seller closure archives your product listings and stops new sales while preserving your financial ledger and settlements.</li>
+              )}
+            </ul>
+          </div>
+
+          {!user.email?.endsWith('@phone.medoxatoz.com') && (
+            <div>
+              <label className={labelCls}>Current password (to verify identity)</label>
+              <input
+                type="password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                placeholder="Enter your password"
+                className={fieldCls}
+                autoComplete="current-password"
+              />
+            </div>
+          )}
+
+          <div>
+            <label className={labelCls}>Type <span className="font-mono font-bold">DELETE</span> to confirm</label>
+            <input
+              type="text"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="DELETE"
+              required
+              className={fieldCls}
+            />
+          </div>
+
+          <div className="flex gap-2.5 pt-1">
+            <button
+              type="button"
+              disabled={deletingAccount}
+              onClick={() => setShowDeleteSheet(false)}
+              className="flex-1 h-12 rounded-xl border border-line bg-white text-ink font-semibold text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={deletingAccount || deleteConfirmText.trim() !== 'DELETE'}
+              className="flex-1 h-12 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm disabled:opacity-50 inline-flex items-center justify-center gap-2"
+            >
+              {deletingAccount && <Loader2 className="w-4 h-4 animate-spin" />}
+              Delete permanently
+            </button>
+          </div>
+        </form>
+      </Sheet>
 
       {/* Address book */}
       <Sheet
